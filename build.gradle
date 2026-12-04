@@ -1,0 +1,70 @@
+plugins {
+    id 'java-base'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+    id 'net.neoforged.moddev' version '2.0.149' apply false
+}
+
+// One jar that loads on both Fabric and NeoForge (same approach as 3rdVive and Who Stopped The Music).
+// Minecraft 26.x isn't obfuscated, so both loaders see the same class names and the
+// shared code compiled for each side is the same. Each loader only reads its own
+// metadata (fabric.mod.json / META-INF/neoforge.mods.toml), its own nested jars
+// (META-INF/jars / META-INF/jarjar) and its own entry class.
+tasks.register('mergedJar', Jar) {
+    group = 'build'
+    description = 'Builds throwable-blocks-<version>.jar that works on Fabric and NeoForge, Minecraft 26.1 to 26.3.'
+    def fabricJar = project(':fabric').tasks.named('jar')
+    def neoJar = project(':neoforge').tasks.named('jar')
+    dependsOn(fabricJar, neoJar)
+
+    archiveBaseName = mod_id
+    archiveVersion = version
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+    from({ zipTree(fabricJar.get().archiveFile) }) { exclude 'META-INF/MANIFEST.MF' }
+    from({ zipTree(neoJar.get().archiveFile) }) { exclude 'META-INF/MANIFEST.MF' }
+
+    // Fabric's manifest is a superset of NeoForge's (it adds Fabric-Mapping-Namespace etc.), so copy it.
+    doFirst {
+        def jf = new java.util.jar.JarFile(fabricJar.get().archiveFile.get().asFile)
+        try {
+            jf.manifest.mainAttributes.each { k, v -> manifest.attributes((k.toString()): v.toString()) }
+        } finally {
+            jf.close()
+        }
+        manifest.attributes('Implementation-Title': mod_name, 'Supported-Minecraft': supported_minecraft)
+    }
+}
+
+tasks.named('build') {
+    dependsOn('mergedJar')
+}
+
+// Checks the merged jar against every supported Minecraft version's official client jar.
+// Pass -PmcJars=<folder with 26.1.jar, 26.1.1.jar, ...>.
+tasks.register('linkCheck') {
+    group = 'verification'
+    description = 'Proves the merged jar only uses game code that exists in every supported Minecraft version.'
+    dependsOn('mergedJar')
+    def jarFile = tasks.named('mergedJar').flatMap { it.archiveFile }
+    def folder = providers.gradleProperty('mcJars')
+    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(java_version as int) }
+    doLast {
+        if (!folder.isPresent()) throw new GradleException('Pass -PmcJars=<folder with the official client jars>')
+        def dir = file(folder.get())
+        def ref = new File(dir, "${minecraft_version}.jar")
+        def failed = []
+        supported_minecraft.split(',').each { mc ->
+            def out = new ByteArrayOutputStream()
+            def result = providers.exec {
+                executable = launcher.get().executablePath.asFile
+                args(rootProject.file('tools/LinkCheck.java').path, '--ref', ref.path,
+                        '--target', new File(dir, "${mc}.jar").path, '--mod', jarFile.get().asFile.path)
+                ignoreExitValue = true
+            }
+            println "== Minecraft ${mc}\n" + result.standardOutput.asText.get()
+            if (result.result.get().exitValue != 0) failed << mc
+        }
+        if (failed) throw new GradleException("Doesn't link on: ${failed.join(', ')}")
+    }
+}

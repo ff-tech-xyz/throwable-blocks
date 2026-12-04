@@ -1,0 +1,112 @@
+package xyz.pyrehaven.throwableblocks;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.Vec3;
+import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
+
+/**
+ * The one place a block leaves a player's hand: checks, spawns the vanilla falling block or
+ * primed TNT, launches it, then plays the sound, starts the cooldown and uses up the item.
+ */
+public final class Thrower {
+    /** How far in front of the eyes the block appears; the closer spot is tried when a wall is in the way. */
+    private static final double[] SPAWN_DISTANCES = {1.0, 0.6};
+    /** Height of the falling block / TNT box, used to centre it on the aim line. */
+    private static final double HALF_HEIGHT = 0.49;
+
+    private Thrower() {}
+
+    public static InteractionResult tryThrow(ServerPlayer player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof BlockItem blockItem)) {
+            return InteractionResult.PASS;
+        }
+        Block block = blockItem.getBlock();
+        Config.BlockSettings settings = ThrowableList.settingsFor(block);
+        if (settings == null || !player.mayBuild() || carriesData(stack)) {
+            return InteractionResult.PASS;
+        }
+        if (player.getCooldowns().isOnCooldown(stack)) {
+            return InteractionResult.FAIL;
+        }
+
+        ServerLevel level = player.level();
+        Config config = Config.current();
+        Entity thrown = create(level, player, block, config);
+        if (!placeInFront(level, player, thrown)) {
+            return InteractionResult.PASS;
+        }
+
+        Vec3 aim = player.getLookAngle().scale(config.launchSpeed(settings));
+        Vec3 carried = player.getKnownMovement();
+        thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
+        ((ThrownEntity) thrown).throwableBlocks$setThrown(
+                new ThrownState(player.getUUID(), (float) settings.damage(), false));
+        level.addFreshEntity(thrown);
+
+        playThrowSound(level, player, thrown);
+        if (config.cooldownTicks() > 0) {
+            player.getCooldowns().addCooldown(stack, config.cooldownTicks());
+        }
+        if (config.consumeItem()) {
+            stack.consume(1, player);
+        }
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /** A shulker box, chest or similar with stuff saved in the item would lose it when it lands. */
+    private static boolean carriesData(ItemStack stack) {
+        return stack.has(DataComponents.BLOCK_ENTITY_DATA) || stack.has(DataComponents.CONTAINER);
+    }
+
+    private static Entity create(ServerLevel level, ServerPlayer player, Block block, Config config) {
+        Vec3 eyes = player.getEyePosition();
+        if (block instanceof TntBlock) {
+            PrimedTnt tnt = new PrimedTnt(level, eyes.x, eyes.y, eyes.z, player);
+            tnt.setFuse(config.fuseTicks());
+            return tnt;
+        }
+        return FallingBlockEntityInvoker.throwableBlocks$create(
+                level, eyes.x, eyes.y, eyes.z, block.defaultBlockState());
+    }
+
+    /** Moves the new entity onto the aim line in front of the player; false if a wall leaves no room. */
+    private static boolean placeInFront(ServerLevel level, ServerPlayer player, Entity thrown) {
+        Vec3 eyes = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        for (double distance : SPAWN_DISTANCES) {
+            Vec3 centre = eyes.add(look.scale(distance));
+            thrown.setPos(centre.x, centre.y - HALF_HEIGHT, centre.z);
+            if (level.noCollision(thrown)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void playThrowSound(ServerLevel level, ServerPlayer player, Entity thrown) {
+        if (thrown instanceof PrimedTnt) {
+            level.playSound(null, thrown.getX(), thrown.getY(), thrown.getZ(),
+                    SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.gameEvent(player, GameEvent.PRIME_FUSE, thrown.position());
+        } else if (thrown instanceof FallingBlockEntity) {
+            level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.SNOWBALL_THROW, SoundSource.PLAYERS, 0.5F,
+                    0.4F / (level.getRandom().nextFloat() * 0.4F + 0.8F));
+        }
+    }
+}

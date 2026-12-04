@@ -1,0 +1,11 @@
+# Changelog
+
+## 1.0.0
+
+First release. A fresh build: none of the old, never-released Throwable Blocks code is used.
+
+- Right-click the air to throw any falling block (scaffolding left out) or TNT. Aiming at a block still places it.
+- Thrown TNT explodes on impact.
+- Per-block weight and damage, and any block can be added in the config. `/throwableblocks reload` to apply changes.
+- Uses vanilla's item cooldown, falling blocks and TNT, so vanilla clients need nothing installed.
+- One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3.

@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${version}",
+	"name": "${mod_name}",
+	"description": "${description}",
+	"authors": ["${mod_author}"],
+	"contact": {
+		"homepage": "https://pyrehaven.xyz",
+		"sources": "https://github.com/ff-tech-xyz/throwable-blocks",
+		"issues": "https://github.com/ff-tech-xyz/throwable-blocks/issues"
+	},
+	"license": "${license}",
+	"icon": "assets/throwable-blocks/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["xyz.pyrehaven.throwableblocks.fabric.ThrowableBlocksFabric"]
+	},
+	"mixins": ["throwable-blocks.mixins.json"],
+	"depends": {
+		"fabricloader": ">=${fabric_loader_min}",
+		"minecraft": "${fabric_minecraft_range}",
+		"java": ">=${java_version}",
+		"fabric-api": "*"
+	}
+}

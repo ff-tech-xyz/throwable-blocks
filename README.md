@@ -1,5 +1,25 @@
 # Throwable Blocks
 
-Throw falling blocks and impact TNT in Minecraft, server-side. Fabric + NeoForge, Minecraft 26.1 to 26.3.
+Right-click the air while holding sand, gravel, concrete powder, an anvil, pointed dripstone or TNT, and you throw it. It's server-side: players join with a normal vanilla client, nothing to install.
 
-The first build is on the `build-v1.0` branch.
+- **Every falling block by default.** That's sand, red sand, gravel, suspicious sand and gravel, all 16 concrete powders, the three anvils, the dragon egg, pointed dripstone and sulfur spikes (26.2+). Scaffolding is left out.
+- **Impact TNT.** Thrown TNT goes off the moment it touches a block or hits someone.
+- **Weight and damage per block.** Heavy blocks fly shorter. A direct hit on a mob or player does that block's damage, and the block drops right where it hit.
+- **Any block you like.** Add any block id to the config, modded ones included.
+- **Plays fair with vanilla.** Aim at a block and you place it like normal. Thrown blocks land and settle just like falling sand, concrete powder still hardens in water, and adventure-mode players can't throw.
+
+One jar for **Fabric and NeoForge**, **Minecraft 26.1 to 26.3**, Java 25. On Fabric it needs Fabric API.
+
+## Config
+
+`config/throwable-blocks.json` is written on first start. Change it, then run `/throwableblocks reload` (operators only). See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## Building
+
+```
+./gradlew build
+```
+
+The jar is `build/libs/throwable-blocks-<version>.jar`. `./gradlew linkCheck -PmcJars=<folder>` checks it against every supported Minecraft version (see `tools/LinkCheck.java`), and `python3 tools/server-smoke.py build/libs/throwable-blocks-<version>.jar` boots a real Fabric and NeoForge server on each version with it.
+
+Made by [PyreHaven](https://pyrehaven.xyz).

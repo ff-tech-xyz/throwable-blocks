@@ -1,0 +1,123 @@
+{
+  "throwSpeed": 1.2,
+  "cooldownSeconds": 0.5,
+  "consumeItem": true,
+  "tnt": {
+    "explodeOnImpact": true,
+    "fuseSeconds": 4.0
+  },
+  "blocks": {
+    "minecraft:sand": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:red_sand": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:gravel": {
+      "weight": 1.2,
+      "damage": 1.0
+    },
+    "minecraft:suspicious_sand": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:suspicious_gravel": {
+      "weight": 1.2,
+      "damage": 1.0
+    },
+    "minecraft:white_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:orange_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:magenta_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:light_blue_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:yellow_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:lime_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:pink_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:gray_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:light_gray_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:cyan_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:purple_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:blue_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:brown_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:green_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:red_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:black_concrete_powder": {
+      "weight": 1.0,
+      "damage": 1.0
+    },
+    "minecraft:anvil": {
+      "weight": 3.0,
+      "damage": 10.0
+    },
+    "minecraft:chipped_anvil": {
+      "weight": 3.0,
+      "damage": 10.0
+    },
+    "minecraft:damaged_anvil": {
+      "weight": 3.0,
+      "damage": 10.0
+    },
+    "minecraft:dragon_egg": {
+      "weight": 1.5,
+      "damage": 2.0
+    },
+    "minecraft:pointed_dripstone": {
+      "weight": 1.5,
+      "damage": 6.0
+    },
+    "minecraft:sulfur_spike": {
+      "weight": 1.5,
+      "damage": 6.0
+    },
+    "minecraft:tnt": {
+      "weight": 1.5,
+      "damage": 0.0
+    }
+  }
+}
