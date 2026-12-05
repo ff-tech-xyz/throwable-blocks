@@ -49,15 +49,15 @@ final class ConfigTest {
         assertEquals(1, config.blocks().size());
         Config.BlockSettings stone = config.blocks().get("minecraft:stone");
         assertEquals(2.0, stone.weight());
-        assertEquals(Config.DEFAULT_DAMAGE_PER_BLOCK, stone.damagePerBlock());
-        assertEquals(Config.DEFAULT_MAX_DAMAGE, stone.maxDamage());
+        assertEquals(Config.BlockSettings.DEFAULT.withWeight(2.0), stone);
     }
 
     @Test
     void damageDefaultsAreVanillas() {
         Map<String, Config.BlockSettings> blocks = Config.defaults().blocks();
         for (String anvil : List.of("minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil")) {
-            assertEquals(new Config.BlockSettings(3.0, 2.0, 40), blocks.get(anvil), anvil); // AnvilBlock
+            assertEquals(2.0, blocks.get(anvil).damagePerBlock(), anvil); // AnvilBlock
+            assertEquals(40, blocks.get(anvil).maxDamage(), anvil);
         }
         for (String spike : List.of("minecraft:pointed_dripstone", "minecraft:sulfur_spike")) {
             assertEquals(6.0, blocks.get(spike).damagePerBlock(), spike); // one-block stalactite
@@ -71,10 +71,36 @@ final class ConfigTest {
     }
 
     @Test
+    void everyBlockSettingCanBeSet() {
+        Config config = Config.parse("""
+                { "blocks": { "minecraft:stone": {
+                    "weight": 2, "damagePerBlock": 1.5, "maxDamage": 20, "slide": 0.5,
+                    "bounce": 0.4, "slimeBounce": 0.9, "sticksToHoney": false, "shatters": true } } }
+                """);
+        assertEquals(new Config.BlockSettings(2, 1.5, 20, 0.5, 0.4, 0.9, false, true),
+                config.blocks().get("minecraft:stone"));
+        assertEquals(config, Config.parse(config.toJson()));
+    }
+
+    @Test
+    void movementDefaultsAreTheAgreedOnes() {
+        Map<String, Config.BlockSettings> blocks = Config.defaults().blocks();
+        Config.BlockSettings sand = blocks.get("minecraft:sand");
+        assertEquals(0.15, sand.bounce());
+        assertEquals(0.8, sand.slimeBounce());
+        assertTrue(sand.sticksToHoney());
+        assertFalse(sand.shatters());
+        for (String spike : List.of("minecraft:pointed_dripstone", "minecraft:sulfur_spike")) {
+            assertTrue(blocks.get(spike).shatters(), spike);
+            assertFalse(blocks.get(spike).sticksToHoney(), spike);
+        }
+    }
+
+    @Test
     void heavierBlocksAreThrownSlower() {
         Config config = Config.defaults();
-        assertEquals(1.2, config.launchSpeed(new Config.BlockSettings(1.0, 0, 40)), 1e-9);
-        assertEquals(0.6, config.launchSpeed(new Config.BlockSettings(2.0, 0, 40)), 1e-9);
+        assertEquals(1.2, config.launchSpeed(Config.BlockSettings.DEFAULT), 1e-9);
+        assertEquals(0.6, config.launchSpeed(Config.BlockSettings.DEFAULT.withWeight(2.0)), 1e-9);
     }
 
     @Test
@@ -95,6 +121,9 @@ final class ConfigTest {
         assertProblem("{ \"throwspeed\": 1 }", "throwspeed");
         assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"maxDamage\": 2.5 } } }", "maxDamage");
         assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"damage\": 2 } } }", "damage");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"bounce\": 1.0 } } }", "bounce");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"slide\": 0 } } }", "slide");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"shatters\": 1 } } }", "shatters");
         assertProblem("not json", "JSON");
     }
 

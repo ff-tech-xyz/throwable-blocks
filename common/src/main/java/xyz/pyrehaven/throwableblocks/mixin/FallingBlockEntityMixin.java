@@ -1,19 +1,33 @@
 package xyz.pyrehaven.throwableblocks.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.pyrehaven.throwableblocks.Flight;
+import xyz.pyrehaven.throwableblocks.Settle;
 import xyz.pyrehaven.throwableblocks.ThrownEntity;
 import xyz.pyrehaven.throwableblocks.ThrownState;
 
-/** Lets a falling block carry its ThrownState and runs Flight before vanilla moves it. Untouched for normal falling blocks. */
+/**
+ * Lets a falling block carry its ThrownState and, for thrown ones only, hands three moments of
+ * vanilla's tick to Throwable Blocks: before it moves (Flight: hitting someone), right after it
+ * moves (Settle: bounce, slide, honey), and vanilla's "has it landed?" check (Settle: only once it
+ * has stopped somewhere it can be placed). Normal falling blocks are untouched.
+ */
 @Mixin(FallingBlockEntity.class)
 abstract class FallingBlockEntityMixin implements ThrownEntity {
+    @Shadow
+    private boolean cancelDrop;
+
     @Unique
     private ThrownState throwableBlocks$state;
 
@@ -32,5 +46,21 @@ abstract class FallingBlockEntityMixin implements ThrownEntity {
         if (throwableBlocks$state != null) {
             Flight.beforeTick((Entity) (Object) this, this);
         }
+    }
+
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/item/FallingBlockEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V"))
+    private void throwableBlocks$afterMove(FallingBlockEntity self, MoverType type, Vec3 motion, Operation<Void> move) {
+        move.call(self, type, motion);
+        if (throwableBlocks$state != null) {
+            Settle.afterMove(self, motion);
+        }
+    }
+
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/item/FallingBlockEntity;onGround()Z"))
+    private boolean throwableBlocks$landed(FallingBlockEntity self, Operation<Boolean> onGround) {
+        boolean vanilla = onGround.call(self);
+        return throwableBlocks$state == null ? vanilla : Settle.readyToLand(self, vanilla, cancelDrop);
     }
 }

@@ -8,8 +8,10 @@ game code present in every supported version.
 
 How a throw works: right-click the air → `Thrower` checks the held block against `ThrowableList`,
 spawns a vanilla falling block (or lit TNT) in front of the eyes and launches it → each tick the
-mixins hand thrown ones to `Flight`, which handles hitting someone and TNT's impact fuse →
-vanilla does everything else (flying, landing, placing, exploding).
+mixins hand thrown ones to `Flight` (hitting someone, TNT's impact fuse) before they move, and
+falling blocks to `Settle` after they move (bounce, slide, honey) and at vanilla's "has it landed?"
+check (only once stopped somewhere placeable, otherwise hop) → vanilla does the rest (flying,
+damage, placing, shattering, exploding).
 
 ```text
 throwable-blocks/
@@ -22,14 +24,19 @@ throwable-blocks/
 │       │   │   # Start-up and wiring: the Registrar each loader implements, config load,
 │       │   │   # use-item hook, /throwableblocks reload. No gameplay rules, no loader classes.
 │       │   ├── Config.java
-│       │   │   # The one config owner: schema, defaults (every falling block but scaffolding, plus
-│       │   │   # TNT), reading, checking, writing, the live value, and the seconds/speed maths.
+│       │   │   # The one config owner: schema (8 settings per block), defaults (every falling block
+│       │   │   # but scaffolding, plus TNT), reading, checking, writing, the live value, and the
+│       │   │   # seconds/speed maths.
 │       │   ├── ThrowableList.java
 │       │   │   # Turns config block ids into blocks once registries are ready; the only answer to
 │       │   │   # "can this block be thrown, and with what weight and damage?".
 │       │   ├── Thrower.java
 │       │   │   # The one place a block leaves the hand: checks, point-down spike state, spawn spot,
 │       │   │   # switching on vanilla fall damage, launch, sound, vanilla item cooldown, using up the item.
+│       │   ├── Settle.java
+│       │   │   # How a thrown falling block comes to rest: wall/floor/ceiling bounces (slime aware),
+│       │   │   # floor-slipperiness slide, honey sticking, hop toward a placeable spot, vanilla's
+│       │   │   # placement checks, and holding vanilla's in-air timeout while it settles.
 │       │   ├── Flight.java
 │       │   │   # Per-tick behaviour of thrown entities: stop and drop onto the first mob or player
 │       │   │   # in the way; TNT impact fuse. Damage and everything else is vanilla's code.
@@ -42,7 +49,8 @@ throwable-blocks/
 │       │       │   # Opens vanilla's private falling-block constructor (fall() would erase the
 │       │       │   # block at the spawn spot).
 │       │       ├── FallingBlockEntityMixin.java
-│       │       │   # Holds ThrownState on falling blocks; calls Flight at the start of tick.
+│       │       │   # Holds ThrownState on falling blocks; calls Flight at the start of tick, Settle right
+│       │       │   # after move(), and wraps vanilla's onGround() check (thrown blocks only).
 │       │       └── PrimedTntMixin.java
 │       │           # Holds ThrownState on primed TNT; calls Flight at the start of tick.
 │       └── resources/
@@ -61,8 +69,10 @@ throwable-blocks/
 │       │       # Fabric metadata (expanded from gradle.properties).
 │       └── test/java/xyz/pyrehaven/throwableblocks/
 │           ├── ConfigTest.java
-│           │   # Defaults (incl. vanilla damage numbers), sparse files, block list replacement, maths,
-│           │   # error messages, reload safety.
+│           │   # Defaults (vanilla damage numbers, movement feel), every block setting, sparse files,
+│           │   # block list replacement, maths, error messages, reload safety.
+│           ├── SettleTest.java
+│           │   # Slide distance on stone vs ice, weight and slide effects, bounce shares and cut-off.
 │           └── DefaultBlocksTest.java
 │               # Defaults match the real game's falling blocks (minus scaffolding, plus TNT); spikes
 │               # fly point-down; unknown ids are skipped.

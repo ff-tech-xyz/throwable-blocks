@@ -39,24 +39,60 @@ public record Config(
     public record Tnt(boolean explodeOnImpact, double fuseSeconds) {}
 
     /**
-     * One throwable block. {@code weight} 1 is sand: it is thrown at full speed, weight 2 at half
-     * speed, and so on. Damage is vanilla's falling-block rule, run by vanilla's own code: whatever
-     * the block lands on takes {@code ceil(blocks fallen - 1) * damagePerBlock}, at most
-     * {@code maxDamage} (half-hearts). {@code damagePerBlock} 0 means it never hurts, like sand.
+     * One throwable block. Every setting is optional in the file; {@link #DEFAULT} fills the gaps.
+     *
+     * @param weight         1 is sand. Throw speed is throwSpeed ÷ weight, and heavier blocks grip
+     *                       the ground harder (slide loss grows with √weight).
+     * @param damagePerBlock vanilla falling-block damage, run by vanilla's own code on every landing:
+     *                       ceil(blocks fallen − 1) × damagePerBlock half-hearts. 0 never hurts.
+     * @param maxDamage      vanilla's cap on that damage.
+     * @param slide          how far it slides on the ground. 1 is about one block after a flat
+     *                       throw on stone; ice and other slippery blocks multiply it.
+     * @param bounce         share of its speed kept when it hits a wall, floor or ceiling.
+     * @param slimeBounce    share of its speed kept when it hits slime.
+     * @param sticksToHoney  places itself the moment it touches honey, floor or side.
+     * @param shatters       breaks when it lands and never places, like a falling stalactite.
      */
-    public record BlockSettings(double weight, double damagePerBlock, int maxDamage) {}
+    public record BlockSettings(
+            double weight,
+            double damagePerBlock,
+            int maxDamage,
+            double slide,
+            double bounce,
+            double slimeBounce,
+            boolean sticksToHoney,
+            boolean shatters) {
+        /** What a block entry gets for any setting it leaves out. */
+        public static final BlockSettings DEFAULT =
+                new BlockSettings(1.0, 0.0, 40, 1.0, 0.15, 0.8, true, false);
 
-    public static final double DEFAULT_WEIGHT = 1.0;
-    public static final double DEFAULT_DAMAGE_PER_BLOCK = 0.0;
-    /** Vanilla's cap for both anvils and stalactites. */
-    public static final int DEFAULT_MAX_DAMAGE = 40;
+        public BlockSettings withWeight(double newWeight) {
+            return new BlockSettings(newWeight, damagePerBlock, maxDamage, slide, bounce, slimeBounce, sticksToHoney, shatters);
+        }
+
+        public BlockSettings withDamage(double newDamagePerBlock, int newMaxDamage) {
+            return new BlockSettings(weight, newDamagePerBlock, newMaxDamage, slide, bounce, slimeBounce, sticksToHoney, shatters);
+        }
+
+        public BlockSettings withMovement(double newSlide, double newBounce, double newSlimeBounce) {
+            return new BlockSettings(weight, damagePerBlock, maxDamage, newSlide, newBounce, newSlimeBounce, sticksToHoney, shatters);
+        }
+
+        public BlockSettings shattering() {
+            return new BlockSettings(weight, damagePerBlock, maxDamage, slide, 0.0, 0.0, false, true);
+        }
+    }
+
+    /** A bounce of 1 or more would never die down, so bounces are capped just below that. */
+    public static final double MAX_BOUNCE = 0.95;
 
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Pattern BLOCK_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9/._-]+");
     private static final Set<String> TOP_KEYS =
             Set.of("throwSpeed", "cooldownSeconds", "consumeItem", "tnt", "blocks");
     private static final Set<String> TNT_KEYS = Set.of("explodeOnImpact", "fuseSeconds");
-    private static final Set<String> BLOCK_KEYS = Set.of("weight", "damagePerBlock", "maxDamage");
+    private static final Set<String> BLOCK_KEYS = Set.of(
+            "weight", "damagePerBlock", "maxDamage", "slide", "bounce", "slimeBounce", "sticksToHoney", "shatters");
     private static final AtomicReference<Config> ACTIVE = new AtomicReference<>(defaults());
 
     public Config {
@@ -73,38 +109,49 @@ public record Config(
                     id + ": damagePerBlock must be 0 to 1000");
             check(settings.maxDamage() >= 0 && settings.maxDamage() <= 1000,
                     id + ": maxDamage must be 0 to 1000");
+            check(settings.slide() > 0 && settings.slide() <= 10, id + ": slide must be above 0 and at most 10");
+            check(settings.bounce() >= 0 && settings.bounce() <= MAX_BOUNCE,
+                    id + ": bounce must be 0 to " + MAX_BOUNCE);
+            check(settings.slimeBounce() >= 0 && settings.slimeBounce() <= MAX_BOUNCE,
+                    id + ": slimeBounce must be 0 to " + MAX_BOUNCE);
         });
     }
 
     /**
-     * The defaults: every block that falls in vanilla, except scaffolding, plus TNT. Damage numbers
-     * are vanilla's own: anvils 2 per block (AnvilBlock), dripstone and sulfur spikes 6 per block
-     * (a one-block stalactite in SpeleothemBlock), both capped at 40; everything else never hurts.
+     * The defaults: every block that falls in vanilla, except scaffolding, plus TNT.
+     *
+     * <p>Damage numbers are vanilla's own: anvils 2 per block (AnvilBlock), dripstone and sulfur
+     * spikes 6 per block (a one-block stalactite in SpeleothemBlock), both capped at 40; everything
+     * else never hurts. Movement: sand is the baseline (slides about a block, keeps 15% on a bounce,
+     * 80% on slime). Gravel is a bit grippier, powder is soft and bounces less, the smooth dragon egg
+     * rolls further and bounces more, and anvils barely bounce (their weight already makes them
+     * stop fast). Spikes shatter on landing like falling stalactites.
      */
     public static Config defaults() {
         Map<String, BlockSettings> blocks = new LinkedHashMap<>();
-        BlockSettings harmless = new BlockSettings(1.0, 0.0, DEFAULT_MAX_DAMAGE);
-        BlockSettings gravelLike = new BlockSettings(1.2, 0.0, DEFAULT_MAX_DAMAGE);
-        BlockSettings anvil = new BlockSettings(3.0, 2.0, 40);
-        BlockSettings stalactite = new BlockSettings(1.5, 6.0, 40);
-        blocks.put("minecraft:sand", harmless);
-        blocks.put("minecraft:red_sand", harmless);
-        blocks.put("minecraft:gravel", gravelLike);
-        blocks.put("minecraft:suspicious_sand", harmless);
-        blocks.put("minecraft:suspicious_gravel", gravelLike);
+        BlockSettings sand = BlockSettings.DEFAULT;
+        BlockSettings gravel = BlockSettings.DEFAULT.withWeight(1.2).withMovement(0.85, 0.15, 0.8);
+        BlockSettings powder = BlockSettings.DEFAULT.withMovement(0.9, 0.1, 0.75);
+        BlockSettings anvil = BlockSettings.DEFAULT.withWeight(3.0).withDamage(2.0, 40).withMovement(1.0, 0.05, 0.5);
+        BlockSettings spike = BlockSettings.DEFAULT.withWeight(1.5).withDamage(6.0, 40).shattering();
+        blocks.put("minecraft:sand", sand);
+        blocks.put("minecraft:red_sand", sand);
+        blocks.put("minecraft:gravel", gravel);
+        blocks.put("minecraft:suspicious_sand", sand);
+        blocks.put("minecraft:suspicious_gravel", gravel);
         for (String color : new String[] {"white", "orange", "magenta", "light_blue", "yellow", "lime",
                 "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}) {
-            blocks.put("minecraft:" + color + "_concrete_powder", harmless);
+            blocks.put("minecraft:" + color + "_concrete_powder", powder);
         }
         blocks.put("minecraft:anvil", anvil);
         blocks.put("minecraft:chipped_anvil", anvil);
         blocks.put("minecraft:damaged_anvil", anvil);
-        blocks.put("minecraft:dragon_egg", new BlockSettings(1.5, 0.0, DEFAULT_MAX_DAMAGE));
-        blocks.put("minecraft:pointed_dripstone", stalactite);
+        blocks.put("minecraft:dragon_egg", BlockSettings.DEFAULT.withWeight(1.5).withMovement(1.3, 0.3, 0.85));
+        blocks.put("minecraft:pointed_dripstone", spike);
         // Added in Minecraft 26.2; skipped quietly on 26.1.
-        blocks.put("minecraft:sulfur_spike", stalactite);
-        // TNT is thrown lit, not as a falling block, so it has no fall damage of its own.
-        blocks.put("minecraft:tnt", new BlockSettings(1.5, 0.0, DEFAULT_MAX_DAMAGE));
+        blocks.put("minecraft:sulfur_spike", spike);
+        // TNT is thrown lit and goes off on first touch, so only its weight is used.
+        blocks.put("minecraft:tnt", BlockSettings.DEFAULT.withWeight(1.5));
         return new Config(1.2, 0.5, true, new Tnt(true, 4.0), blocks);
     }
 
@@ -162,10 +209,16 @@ public record Config(
                 String where = "blocks." + id + ".";
                 JsonObject settings = object(entry.getValue(), "blocks." + id);
                 onlyKnownKeys(settings, BLOCK_KEYS, where);
+                BlockSettings fill = BlockSettings.DEFAULT;
                 blocks.put(id, new BlockSettings(
-                        number(settings, "weight", where, DEFAULT_WEIGHT),
-                        number(settings, "damagePerBlock", where, DEFAULT_DAMAGE_PER_BLOCK),
-                        wholeNumber(settings, "maxDamage", where, DEFAULT_MAX_DAMAGE)));
+                        number(settings, "weight", where, fill.weight()),
+                        number(settings, "damagePerBlock", where, fill.damagePerBlock()),
+                        wholeNumber(settings, "maxDamage", where, fill.maxDamage()),
+                        number(settings, "slide", where, fill.slide()),
+                        number(settings, "bounce", where, fill.bounce()),
+                        number(settings, "slimeBounce", where, fill.slimeBounce()),
+                        bool(settings, "sticksToHoney", where, fill.sticksToHoney()),
+                        bool(settings, "shatters", where, fill.shatters())));
             }
         }
 
@@ -192,6 +245,11 @@ public record Config(
             entry.addProperty("weight", settings.weight());
             entry.addProperty("damagePerBlock", settings.damagePerBlock());
             entry.addProperty("maxDamage", settings.maxDamage());
+            entry.addProperty("slide", settings.slide());
+            entry.addProperty("bounce", settings.bounce());
+            entry.addProperty("slimeBounce", settings.slimeBounce());
+            entry.addProperty("sticksToHoney", settings.sticksToHoney());
+            entry.addProperty("shatters", settings.shatters());
             blocksJson.add(id, entry);
         });
         json.add("blocks", blocksJson);

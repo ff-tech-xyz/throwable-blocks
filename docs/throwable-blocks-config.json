@@ -10,142 +10,282 @@
     "minecraft:sand": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:red_sand": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:gravel": {
       "weight": 1.2,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.85,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:suspicious_sand": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:suspicious_gravel": {
       "weight": 1.2,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.85,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:white_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:orange_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:magenta_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:light_blue_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:yellow_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:lime_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:pink_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:gray_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:light_gray_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:cyan_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:purple_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:blue_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:brown_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:green_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:red_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:black_concrete_powder": {
       "weight": 1.0,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 0.9,
+      "bounce": 0.1,
+      "slimeBounce": 0.75,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:anvil": {
       "weight": 3.0,
       "damagePerBlock": 2.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.05,
+      "slimeBounce": 0.5,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:chipped_anvil": {
       "weight": 3.0,
       "damagePerBlock": 2.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.05,
+      "slimeBounce": 0.5,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:damaged_anvil": {
       "weight": 3.0,
       "damagePerBlock": 2.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.05,
+      "slimeBounce": 0.5,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:dragon_egg": {
       "weight": 1.5,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.3,
+      "bounce": 0.3,
+      "slimeBounce": 0.85,
+      "sticksToHoney": true,
+      "shatters": false
     },
     "minecraft:pointed_dripstone": {
       "weight": 1.5,
       "damagePerBlock": 6.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.0,
+      "slimeBounce": 0.0,
+      "sticksToHoney": false,
+      "shatters": true
     },
     "minecraft:sulfur_spike": {
       "weight": 1.5,
       "damagePerBlock": 6.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.0,
+      "slimeBounce": 0.0,
+      "sticksToHoney": false,
+      "shatters": true
     },
     "minecraft:tnt": {
       "weight": 1.5,
       "damagePerBlock": 0.0,
-      "maxDamage": 40
+      "maxDamage": 40,
+      "slide": 1.0,
+      "bounce": 0.15,
+      "slimeBounce": 0.8,
+      "sticksToHoney": true,
+      "shatters": false
     }
   }
 }

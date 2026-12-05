@@ -1,11 +1,11 @@
 JVM info: Homebrew - 25.0.2 - 25.0.2
 java.net.preferIPv4Stack=true
-Current Time: 05/12/2026 11:12:56
-Host: maven.neoforged.net [89.187.180.102, 89.187.180.93]
-Host: libraries.minecraft.net [150.171.110.211]
-Host: launchermeta.mojang.com [150.171.110.211]
-Host: piston-meta.mojang.com [150.171.110.211]
-Host: sessionserver.mojang.com [150.171.110.210]
+Current Time: 05/12/2026 12:05:56
+Host: maven.neoforged.net [89.187.180.101, 89.187.180.92]
+Host: libraries.minecraft.net [150.171.109.178]
+Host: launchermeta.mojang.com [150.171.109.178]
+Host: piston-meta.mojang.com [150.171.109.178]
+Host: sessionserver.mojang.com [150.171.110.211]
 Found java version 25.0.2
 Target Directory: /Users/elijah/claude-builds/smoke/neoforge-26.3
 Following redirect: https://neoforged.net/mirrorlist.json
@@ -159,7 +159,7 @@ Downloading library from https://maven.neoforged.net/releases/net/neoforged/inst
 Considering library net.neoforged:neoforge:26.3.0.119:universal
 Downloading library from https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.119/neoforge-26.3.0.119-universal.jar
 	Download completed: Checksum validated.
-Created Temporary Directory: /var/folders/m0/wtcmm6b55v96qvw5ljl2v3600000gp/T/neoforge_installer2705164018948933349
+Created Temporary Directory: /var/folders/m0/wtcmm6b55v96qvw5ljl2v3600000gp/T/neoforge_installer2378689561389281946
   Extracting: /data/client.lzma
 Building Processors
 ===============================================================================
@@ -188,13 +188,13 @@ Processor: net.neoforged.installertools:installertools -> PROCESS_MINECRAFT_JAR
   Classpath:
     /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/neoforged/installertools/installertools/4.0.17/installertools-4.0.17-fatjar.jar
     /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/neoforged/installertools/installertools/4.0.17/installertools-4.0.17-fatjar.jar
-  Args: --task, PROCESS_MINECRAFT_JAR, --no-mod-manifest, --input, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/minecraft/server/26.3/server-26.3.jar, --output, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/neoforged/minecraft-server-patched/26.3.0.119/minecraft-server-patched-26.3.0.119.jar, --extract-libraries-to, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/, --apply-patches, /var/folders/m0/wtcmm6b55v96qvw5ljl2v3600000gp/T/neoforge_installer2705164018948933349/data/client.lzma
+  Args: --task, PROCESS_MINECRAFT_JAR, --no-mod-manifest, --input, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/minecraft/server/26.3/server-26.3.jar, --output, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/net/neoforged/minecraft-server-patched/26.3.0.119/minecraft-server-patched-26.3.0.119.jar, --extract-libraries-to, /Users/elijah/claude-builds/smoke/neoforge-26.3/libraries/, --apply-patches, /var/folders/m0/wtcmm6b55v96qvw5ljl2v3600000gp/T/neoforge_installer2378689561389281946/data/client.lzma
 Task: PROCESS_MINECRAFT_JAR
 Using common thread-pool with parallelism 9
-load patch bundle [230ms]
-load input zip [642ms]
-applying patches [113ms]
-write output file [901ms]
-overall work [1660ms]
+load patch bundle [224ms]
+load input zip [593ms]
+applying patches [100ms]
+write output file [928ms]
+overall work [1626ms]
 The server installed successfully
 You can delete this installer file now if you wish
