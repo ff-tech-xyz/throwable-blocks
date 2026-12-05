@@ -37,9 +37,13 @@ public final class Thrower {
 
     private Thrower() {}
 
-    /** Sneak + right-click the air throws; a plain right-click always uses the item like vanilla. Nothing before the config has loaded. */
+    /**
+     * Right-click the air throws (only with sneaking if the config's sneakToThrow is on). Aiming at
+     * a block never gets here, so that still places it like vanilla. Nothing before the config has loaded.
+     */
     public static InteractionResult tryThrow(ServerPlayer player, InteractionHand hand) {
-        if (Config.current() == null || !player.isShiftKeyDown()) {
+        Config config = Config.current();
+        if (config == null || !mayThrow(config.sneakToThrow(), player.isShiftKeyDown())) {
             return InteractionResult.PASS;
         }
         ItemStack stack = player.getItemInHand(hand);
@@ -71,6 +75,11 @@ public final class Thrower {
         player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
         stack.consume(1, player);
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /** sneakToThrow off: any right-click throws. On: only while sneaking. */
+    static boolean mayThrow(boolean sneakToThrow, boolean sneaking) {
+        return !sneakToThrow || sneaking;
     }
 
     /** A shulker box, chest or similar with stuff saved in the item would lose it when it lands. */
