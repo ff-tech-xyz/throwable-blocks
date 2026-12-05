@@ -114,6 +114,7 @@ public final class Settle {
         }
         Throwables.Kind kind = kindOf(block);
         if (kind.shatters() || dropCancelled) {
+            ThrowLight.release(stateOf(block));
             // A spike breaks on landing; an anvil that vanilla already wore out disappears. Both vanilla.
             return true;
         }
@@ -121,6 +122,9 @@ public final class Settle {
         if (motion.horizontalDistance() > STOPPED_SPEED || motion.y > 0) {
             return false;
         }
+        // Stopped: take its own light out of the way before asking whether it can be placed here.
+        // If it hops on instead, the end-of-tick follow puts the light back.
+        ThrowLight.release(stateOf(block));
         BlockPos here = block.blockPosition();
         if (canPlace(level, block.getBlockState(), here)) {
             return true;
@@ -214,6 +218,7 @@ public final class Settle {
      */
     private static boolean stick(ServerLevel level, FallingBlockEntity block) {
         BlockPos pos = block.blockPosition();
+        ThrowLight.release(stateOf(block));
         BlockState current = level.getBlockState(pos);
         BlockState state = block.getBlockState();
         if (!canReplace(level, pos) || !level.setBlockAndUpdate(pos, state)) {
@@ -284,6 +289,10 @@ public final class Settle {
     /** push(0, 0, 0) changes nothing but marks the new motion to be sent to watching players. */
     private static void tellPlayers(FallingBlockEntity block) {
         block.push(0.0, 0.0, 0.0);
+    }
+
+    private static ThrownState stateOf(FallingBlockEntity block) {
+        return ((ThrownEntity) block).throwableBlocks$thrown();
     }
 
     private static Throwables.Kind kindOf(FallingBlockEntity block) {

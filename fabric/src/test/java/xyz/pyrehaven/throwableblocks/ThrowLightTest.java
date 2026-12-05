@@ -1,0 +1,157 @@
+package xyz.pyrehaven.throwableblocks;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The light rules on a fake world: where a light may go, and that a block only ever has one. */
+final class ThrowLightTest {
+    @BeforeAll
+    static void bootstrapMinecraft() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void lightsOnlyGoIntoAirOrAWaterSource() {
+        assertTrue(ThrowLight.placeable(Blocks.AIR.defaultBlockState()));
+        assertTrue(ThrowLight.placeable(Blocks.CAVE_AIR.defaultBlockState()));
+        assertTrue(ThrowLight.placeable(Blocks.VOID_AIR.defaultBlockState()));
+        assertTrue(ThrowLight.placeable(Blocks.WATER.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(flowingWater()));
+        assertFalse(ThrowLight.placeable(Blocks.LAVA.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(Blocks.STONE.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(Blocks.SHORT_GRASS.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(Blocks.SNOW.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(Blocks.BUBBLE_COLUMN.defaultBlockState()));
+        assertFalse(ThrowLight.placeable(Blocks.LIGHT.defaultBlockState()), "another block's light");
+
+        BlockState inAir = ThrowLight.lightFor(Blocks.AIR.defaultBlockState(), 15);
+        assertNotNull(inAir);
+        assertEquals(15, inAir.getValue(LightBlock.LEVEL));
+        assertFalse(inAir.getValue(LightBlock.WATERLOGGED));
+        BlockState inWater = ThrowLight.lightFor(Blocks.WATER.defaultBlockState(), 15);
+        assertNotNull(inWater);
+        assertTrue(inWater.getValue(LightBlock.WATERLOGGED));
+        assertTrue(inWater.getFluidState().isSource(), "the water stays a source");
+        assertNull(ThrowLight.lightFor(Blocks.LAVA.defaultBlockState(), 15));
+    }
+
+    @Test
+    void movingReleasesTheOldLightBeforePlacingTheNewOne() {
+        FakeCells world = new FakeCells(pos -> true);
+        BlockPos a = new BlockPos(0, 64, 0);
+        BlockPos b = new BlockPos(1, 64, 0);
+        ThrowLight.LightHandle first = ThrowLight.move(world, null, null, a, 15);
+        assertNotNull(first);
+        assertEquals(1, world.lights());
+        ThrowLight.LightHandle second = ThrowLight.move(world, null, first, b, 15);
+        assertNotNull(second);
+        assertEquals(b, second.pos());
+        assertEquals(1, world.lights(), "no trail");
+        assertTrue(world.get(a).isAir());
+        // Old cell was cleared before the new one was written.
+        assertEquals(a, world.writes.get(world.writes.size() - 2).getKey());
+        assertTrue(world.writes.get(world.writes.size() - 2).getValue().isAir());
+        assertEquals(b, world.writes.get(world.writes.size() - 1).getKey());
+    }
+
+    @Test
+    void stayingInTheSameCellWritesNothing() {
+        FakeCells world = new FakeCells(pos -> true);
+        BlockPos a = new BlockPos(0, 64, 0);
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15);
+        int writes = world.writes.size();
+        assertSame(handle, ThrowLight.move(world, null, handle, a, 15));
+        assertEquals(writes, world.writes.size());
+        assertEquals(1, world.lights());
+    }
+
+    @Test
+    void aBlockedCellLeavesNoLight() {
+        FakeCells world = new FakeCells(pos -> true);
+        BlockPos a = new BlockPos(0, 64, 0);
+        BlockPos wall = new BlockPos(1, 64, 0);
+        world.set(wall, Blocks.STONE.defaultBlockState());
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15);
+        assertNull(ThrowLight.move(world, null, handle, wall, 15));
+        assertEquals(0, world.lights());
+        assertEquals(Blocks.STONE.defaultBlockState(), world.get(wall), "never overwritten");
+        // Unloaded or out-of-bounds cells get no light either.
+        FakeCells unloaded = new FakeCells(pos -> false);
+        assertNull(ThrowLight.move(unloaded, null, null, a, 15));
+        assertEquals(0, unloaded.lights());
+    }
+
+    @Test
+    void waterComesBackAsASourceAndReplacedLightsAreLeftAlone() {
+        FakeCells world = new FakeCells(pos -> true);
+        BlockPos pool = new BlockPos(0, 60, 0);
+        BlockPos air = new BlockPos(0, 61, 0);
+        world.set(pool, Blocks.WATER.defaultBlockState());
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, pool, 15);
+        assertNotNull(handle);
+        assertTrue(handle.wasWater());
+        assertNotNull(ThrowLight.move(world, null, handle, air, 15));
+        assertEquals(Blocks.WATER.defaultBlockState(), world.get(pool));
+
+        // A player put a block where the light was: restoring must not touch it.
+        BlockPos other = new BlockPos(5, 64, 5);
+        ThrowLight.LightHandle placed = ThrowLight.move(world, null, null, other, 15);
+        world.set(other, Blocks.DIRT.defaultBlockState());
+        ThrowLight.restore(world, placed);
+        assertEquals(Blocks.DIRT.defaultBlockState(), world.get(other));
+    }
+
+    private static BlockState flowingWater() {
+        return Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 3);
+    }
+
+    /** A tiny world: everything is air unless set; records every write in order. */
+    static final class FakeCells implements ThrowLight.Cells {
+        final Map<BlockPos, BlockState> blocks = new HashMap<>();
+        final java.util.List<Map.Entry<BlockPos, BlockState>> writes = new java.util.ArrayList<>();
+        private final Predicate<BlockPos> usable;
+
+        FakeCells(Predicate<BlockPos> usable) {
+            this.usable = usable;
+        }
+
+        @Override
+        public BlockState get(BlockPos pos) {
+            return blocks.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        }
+
+        @Override
+        public void set(BlockPos pos, BlockState state) {
+            blocks.put(pos.immutable(), state);
+            writes.add(Map.entry(pos.immutable(), state));
+        }
+
+        @Override
+        public boolean usable(BlockPos pos) {
+            return usable.test(pos);
+        }
+
+        long lights() {
+            return blocks.values().stream().filter(s -> s.is(Blocks.LIGHT)).count();
+        }
+    }
+}

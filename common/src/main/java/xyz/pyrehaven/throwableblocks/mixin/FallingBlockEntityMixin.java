@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.pyrehaven.throwableblocks.Flight;
 import xyz.pyrehaven.throwableblocks.Settle;
+import xyz.pyrehaven.throwableblocks.ThrowLight;
 import xyz.pyrehaven.throwableblocks.ThrownEntity;
 import xyz.pyrehaven.throwableblocks.ThrownState;
 
@@ -21,7 +22,8 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
  * For thrown falling blocks only (ThrownState lives in EntityThrownMixin), hands three moments of
  * vanilla's tick to Throwable Blocks: before it moves (Flight: hitting someone), right after it
  * moves (Settle: bounce, slide, honey), and vanilla's "has it landed?" check (Settle: only once it
- * has stopped somewhere it can be placed). Normal falling blocks are untouched.
+ * has stopped somewhere it can be placed), plus the end of the tick (ThrowLight: the moving light).
+ * Normal falling blocks are untouched.
  */
 @Mixin(FallingBlockEntity.class)
 abstract class FallingBlockEntityMixin {
@@ -37,6 +39,15 @@ abstract class FallingBlockEntityMixin {
     private void throwableBlocks$beforeTick(CallbackInfo info) {
         if (throwableBlocks$state() != null) {
             Flight.beforeTick((Entity) (Object) this, (ThrownEntity) this);
+        }
+    }
+
+    /** RETURN (not TAIL) so the light also follows on vanilla's early returns, e.g. right after landing. */
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void throwableBlocks$afterTick(CallbackInfo info) {
+        ThrownState state = throwableBlocks$state();
+        if (state != null) {
+            ThrowLight.follow((Entity) (Object) this, state);
         }
     }
 

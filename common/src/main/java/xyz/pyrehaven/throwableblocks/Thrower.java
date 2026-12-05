@@ -64,7 +64,7 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        ((ThrownEntity) thrown).throwableBlocks$setThrown(new ThrownState(player.getUUID()));
+        ((ThrownEntity) thrown).throwableBlocks$setThrown(new ThrownState(player.getUUID(), Throwables.lightLevel(block)));
         level.addFreshEntity(thrown);
 
         playThrowSound(level, player, thrown);
