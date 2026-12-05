@@ -28,15 +28,15 @@ throwable-blocks/
 │       │   │   # Turns config block ids into blocks once registries are ready; the only answer to
 │       │   │   # "can this block be thrown, and with what weight and damage?".
 │       │   ├── Thrower.java
-│       │   │   # The one place a block leaves the hand: checks, spawn spot, launch, sound,
-│       │   │   # vanilla item cooldown, using up the item.
+│       │   │   # The one place a block leaves the hand: checks, point-down spike state, spawn spot,
+│       │   │   # switching on vanilla fall damage, launch, sound, vanilla item cooldown, using up the item.
 │       │   ├── Flight.java
-│       │   │   # Per-tick behaviour of thrown entities: one direct hit with damage, then drop;
-│       │   │   # TNT impact fuse. Everything else is vanilla.
+│       │   │   # Per-tick behaviour of thrown entities: stop and drop onto the first mob or player
+│       │   │   # in the way; TNT impact fuse. Damage and everything else is vanilla's code.
 │       │   ├── ThrownEntity.java
 │       │   │   # Interface the mixins add to falling blocks and primed TNT to carry ThrownState.
 │       │   ├── ThrownState.java
-│       │   │   # Immutable in-flight value: thrower, hit damage, already-hit flag. Not saved.
+│       │   │   # Immutable in-flight value: thrower and already-hit flag. Not saved.
 │       │   └── mixin/
 │       │       ├── FallingBlockEntityInvoker.java
 │       │       │   # Opens vanilla's private falling-block constructor (fall() would erase the
@@ -61,10 +61,11 @@ throwable-blocks/
 │       │       # Fabric metadata (expanded from gradle.properties).
 │       └── test/java/xyz/pyrehaven/throwableblocks/
 │           ├── ConfigTest.java
-│           │   # Defaults, sparse files, block list replacement, maths, error messages, reload safety.
+│           │   # Defaults (incl. vanilla damage numbers), sparse files, block list replacement, maths,
+│           │   # error messages, reload safety.
 │           └── DefaultBlocksTest.java
-│               # Defaults match the real game's falling blocks (minus scaffolding, plus TNT);
-│               # unknown ids are skipped.
+│               # Defaults match the real game's falling blocks (minus scaffolding, plus TNT); spikes
+│               # fly point-down; unknown ids are skipped.
 ├── neoforge/
 │   ├── build.gradle
 │   │   # ModDevGradle build of common + NeoForge start-up.

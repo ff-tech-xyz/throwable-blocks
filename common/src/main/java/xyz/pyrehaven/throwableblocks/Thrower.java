@@ -1,5 +1,6 @@
 package xyz.pyrehaven.throwableblocks;
 
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,6 +15,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
@@ -46,7 +49,7 @@ public final class Thrower {
 
         ServerLevel level = player.level();
         Config config = Config.current();
-        Entity thrown = create(level, player, block, config);
+        Entity thrown = create(level, player, block, settings, config);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
         }
@@ -54,8 +57,7 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(config.launchSpeed(settings));
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        ((ThrownEntity) thrown).throwableBlocks$setThrown(
-                new ThrownState(player.getUUID(), (float) settings.damage(), false));
+        ((ThrownEntity) thrown).throwableBlocks$setThrown(new ThrownState(player.getUUID(), false));
         level.addFreshEntity(thrown);
 
         playThrowSound(level, player, thrown);
@@ -73,15 +75,34 @@ public final class Thrower {
         return stack.has(DataComponents.BLOCK_ENTITY_DATA) || stack.has(DataComponents.CONTAINER);
     }
 
-    private static Entity create(ServerLevel level, ServerPlayer player, Block block, Config config) {
+    private static Entity create(
+            ServerLevel level, ServerPlayer player, Block block, Config.BlockSettings settings, Config config) {
         Vec3 eyes = player.getEyePosition();
         if (block instanceof TntBlock) {
             PrimedTnt tnt = new PrimedTnt(level, eyes.x, eyes.y, eyes.z, player);
             tnt.setFuse(config.fuseTicks());
             return tnt;
         }
-        return FallingBlockEntityInvoker.throwableBlocks$create(
-                level, eyes.x, eyes.y, eyes.z, block.defaultBlockState());
+        FallingBlockEntity falling = FallingBlockEntityInvoker.throwableBlocks$create(
+                level, eyes.x, eyes.y, eyes.z, fallingState(block));
+        if (settings.damagePerBlock() > 0) {
+            // Turns on vanilla's own falling-block damage, the same switch AnvilBlock and
+            // stalactites use, so the maths and damage type are exactly vanilla's.
+            falling.setHurtsEntities((float) settings.damagePerBlock(), settings.maxDamage());
+        }
+        return falling;
+    }
+
+    /**
+     * The block as it flies. Spikes (pointed dripstone, sulfur spikes, or any block with a tip
+     * direction) point down, like a vanilla falling stalactite.
+     */
+    static BlockState fallingState(Block block) {
+        BlockState state = block.defaultBlockState();
+        if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
+            state = state.setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.DOWN);
+        }
+        return state;
     }
 
     /** Moves the new entity onto the aim line in front of the player; false if a wall leaves no room. */

@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,14 +49,32 @@ final class ConfigTest {
         assertEquals(1, config.blocks().size());
         Config.BlockSettings stone = config.blocks().get("minecraft:stone");
         assertEquals(2.0, stone.weight());
-        assertEquals(Config.DEFAULT_DAMAGE, stone.damage());
+        assertEquals(Config.DEFAULT_DAMAGE_PER_BLOCK, stone.damagePerBlock());
+        assertEquals(Config.DEFAULT_MAX_DAMAGE, stone.maxDamage());
+    }
+
+    @Test
+    void damageDefaultsAreVanillas() {
+        Map<String, Config.BlockSettings> blocks = Config.defaults().blocks();
+        for (String anvil : List.of("minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil")) {
+            assertEquals(new Config.BlockSettings(3.0, 2.0, 40), blocks.get(anvil), anvil); // AnvilBlock
+        }
+        for (String spike : List.of("minecraft:pointed_dripstone", "minecraft:sulfur_spike")) {
+            assertEquals(6.0, blocks.get(spike).damagePerBlock(), spike); // one-block stalactite
+            assertEquals(40, blocks.get(spike).maxDamage(), spike);
+        }
+        blocks.forEach((id, settings) -> {
+            if (!id.contains("anvil") && !id.equals("minecraft:pointed_dripstone") && !id.equals("minecraft:sulfur_spike")) {
+                assertEquals(0.0, settings.damagePerBlock(), id + " doesn't hurt in vanilla");
+            }
+        });
     }
 
     @Test
     void heavierBlocksAreThrownSlower() {
         Config config = Config.defaults();
-        assertEquals(1.2, config.launchSpeed(new Config.BlockSettings(1.0, 0)), 1e-9);
-        assertEquals(0.6, config.launchSpeed(new Config.BlockSettings(2.0, 0)), 1e-9);
+        assertEquals(1.2, config.launchSpeed(new Config.BlockSettings(1.0, 0, 40)), 1e-9);
+        assertEquals(0.6, config.launchSpeed(new Config.BlockSettings(2.0, 0, 40)), 1e-9);
     }
 
     @Test
@@ -73,6 +93,8 @@ final class ConfigTest {
         assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"wieght\": 1 } } }", "wieght");
         assertProblem("{ \"consumeItem\": \"yes\" }", "consumeItem");
         assertProblem("{ \"throwspeed\": 1 }", "throwspeed");
+        assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"maxDamage\": 2.5 } } }", "maxDamage");
+        assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"damage\": 2 } } }", "damage");
         assertProblem("not json", "JSON");
     }
 

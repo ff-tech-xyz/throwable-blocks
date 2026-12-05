@@ -40,19 +40,23 @@ public record Config(
 
     /**
      * One throwable block. {@code weight} 1 is sand: it is thrown at full speed, weight 2 at half
-     * speed, and so on. {@code damage} is how much a direct hit hurts (in half-hearts, like vanilla).
+     * speed, and so on. Damage is vanilla's falling-block rule, run by vanilla's own code: whatever
+     * the block lands on takes {@code ceil(blocks fallen - 1) * damagePerBlock}, at most
+     * {@code maxDamage} (half-hearts). {@code damagePerBlock} 0 means it never hurts, like sand.
      */
-    public record BlockSettings(double weight, double damage) {}
+    public record BlockSettings(double weight, double damagePerBlock, int maxDamage) {}
 
     public static final double DEFAULT_WEIGHT = 1.0;
-    public static final double DEFAULT_DAMAGE = 0.0;
+    public static final double DEFAULT_DAMAGE_PER_BLOCK = 0.0;
+    /** Vanilla's cap for both anvils and stalactites. */
+    public static final int DEFAULT_MAX_DAMAGE = 40;
 
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Pattern BLOCK_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9/._-]+");
     private static final Set<String> TOP_KEYS =
             Set.of("throwSpeed", "cooldownSeconds", "consumeItem", "tnt", "blocks");
     private static final Set<String> TNT_KEYS = Set.of("explodeOnImpact", "fuseSeconds");
-    private static final Set<String> BLOCK_KEYS = Set.of("weight", "damage");
+    private static final Set<String> BLOCK_KEYS = Set.of("weight", "damagePerBlock", "maxDamage");
     private static final AtomicReference<Config> ACTIVE = new AtomicReference<>(defaults());
 
     public Config {
@@ -65,31 +69,42 @@ public record Config(
             check(BLOCK_ID.matcher(id).matches(), "\"" + id + "\" is not a block id like minecraft:sand");
             check(settings.weight() > 0 && settings.weight() <= 100,
                     id + ": weight must be above 0 and at most 100");
-            check(settings.damage() >= 0 && settings.damage() <= 1000,
-                    id + ": damage must be 0 to 1000");
+            check(settings.damagePerBlock() >= 0 && settings.damagePerBlock() <= 1000,
+                    id + ": damagePerBlock must be 0 to 1000");
+            check(settings.maxDamage() >= 0 && settings.maxDamage() <= 1000,
+                    id + ": maxDamage must be 0 to 1000");
         });
     }
 
-    /** The defaults: every block that falls in vanilla, except scaffolding, plus TNT. */
+    /**
+     * The defaults: every block that falls in vanilla, except scaffolding, plus TNT. Damage numbers
+     * are vanilla's own: anvils 2 per block (AnvilBlock), dripstone and sulfur spikes 6 per block
+     * (a one-block stalactite in SpeleothemBlock), both capped at 40; everything else never hurts.
+     */
     public static Config defaults() {
         Map<String, BlockSettings> blocks = new LinkedHashMap<>();
-        blocks.put("minecraft:sand", new BlockSettings(1.0, 1.0));
-        blocks.put("minecraft:red_sand", new BlockSettings(1.0, 1.0));
-        blocks.put("minecraft:gravel", new BlockSettings(1.2, 1.0));
-        blocks.put("minecraft:suspicious_sand", new BlockSettings(1.0, 1.0));
-        blocks.put("minecraft:suspicious_gravel", new BlockSettings(1.2, 1.0));
+        BlockSettings harmless = new BlockSettings(1.0, 0.0, DEFAULT_MAX_DAMAGE);
+        BlockSettings gravelLike = new BlockSettings(1.2, 0.0, DEFAULT_MAX_DAMAGE);
+        BlockSettings anvil = new BlockSettings(3.0, 2.0, 40);
+        BlockSettings stalactite = new BlockSettings(1.5, 6.0, 40);
+        blocks.put("minecraft:sand", harmless);
+        blocks.put("minecraft:red_sand", harmless);
+        blocks.put("minecraft:gravel", gravelLike);
+        blocks.put("minecraft:suspicious_sand", harmless);
+        blocks.put("minecraft:suspicious_gravel", gravelLike);
         for (String color : new String[] {"white", "orange", "magenta", "light_blue", "yellow", "lime",
                 "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"}) {
-            blocks.put("minecraft:" + color + "_concrete_powder", new BlockSettings(1.0, 1.0));
+            blocks.put("minecraft:" + color + "_concrete_powder", harmless);
         }
-        blocks.put("minecraft:anvil", new BlockSettings(3.0, 10.0));
-        blocks.put("minecraft:chipped_anvil", new BlockSettings(3.0, 10.0));
-        blocks.put("minecraft:damaged_anvil", new BlockSettings(3.0, 10.0));
-        blocks.put("minecraft:dragon_egg", new BlockSettings(1.5, 2.0));
-        blocks.put("minecraft:pointed_dripstone", new BlockSettings(1.5, 6.0));
+        blocks.put("minecraft:anvil", anvil);
+        blocks.put("minecraft:chipped_anvil", anvil);
+        blocks.put("minecraft:damaged_anvil", anvil);
+        blocks.put("minecraft:dragon_egg", new BlockSettings(1.5, 0.0, DEFAULT_MAX_DAMAGE));
+        blocks.put("minecraft:pointed_dripstone", stalactite);
         // Added in Minecraft 26.2; skipped quietly on 26.1.
-        blocks.put("minecraft:sulfur_spike", new BlockSettings(1.5, 6.0));
-        blocks.put("minecraft:tnt", new BlockSettings(1.5, 0.0));
+        blocks.put("minecraft:sulfur_spike", stalactite);
+        // TNT is thrown lit, not as a falling block, so it has no fall damage of its own.
+        blocks.put("minecraft:tnt", new BlockSettings(1.5, 0.0, DEFAULT_MAX_DAMAGE));
         return new Config(1.2, 0.5, true, new Tnt(true, 4.0), blocks);
     }
 
@@ -149,7 +164,8 @@ public record Config(
                 onlyKnownKeys(settings, BLOCK_KEYS, where);
                 blocks.put(id, new BlockSettings(
                         number(settings, "weight", where, DEFAULT_WEIGHT),
-                        number(settings, "damage", where, DEFAULT_DAMAGE)));
+                        number(settings, "damagePerBlock", where, DEFAULT_DAMAGE_PER_BLOCK),
+                        wholeNumber(settings, "maxDamage", where, DEFAULT_MAX_DAMAGE)));
             }
         }
 
@@ -174,7 +190,8 @@ public record Config(
         blocks.forEach((id, settings) -> {
             JsonObject entry = new JsonObject();
             entry.addProperty("weight", settings.weight());
-            entry.addProperty("damage", settings.damage());
+            entry.addProperty("damagePerBlock", settings.damagePerBlock());
+            entry.addProperty("maxDamage", settings.maxDamage());
             blocksJson.add(id, entry);
         });
         json.add("blocks", blocksJson);
@@ -224,6 +241,12 @@ public record Config(
         double number = value.getAsDouble();
         check(Double.isFinite(number), where + key + " must be a normal number");
         return number;
+    }
+
+    private static int wholeNumber(JsonObject json, String key, String where, int fallback) {
+        double number = number(json, key, where, fallback);
+        check(number == Math.rint(number) && Math.abs(number) <= 1_000_000, where + key + " must be a whole number");
+        return (int) number;
     }
 
     private static boolean bool(JsonObject json, String key, String where, boolean fallback) {

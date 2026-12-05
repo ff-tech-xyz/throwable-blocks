@@ -1,7 +1,6 @@
 package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -10,9 +9,9 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * What a thrown block does each tick before vanilla moves it: hit a mob or player in its path
- * (once), and for TNT, go off when it touches anything. Landing, placing the block, breaking
- * into an item and the explosion itself are all left to vanilla.
+ * What a thrown block does each tick before vanilla moves it: when a mob or player is in its path
+ * it stops dead and drops onto them (once), and TNT goes off when it touches anything. Damage,
+ * landing, placing the block, breaking into an item and the explosion are all vanilla's own code.
  */
 public final class Flight {
     /** The thrower can't hit themselves for this many ticks, so a block can't clip them on the way out. */
@@ -31,7 +30,7 @@ public final class Flight {
         if (!state.hit()) {
             EntityHitResult hit = findHit(level, entity, state);
             if (hit != null) {
-                strike(level, entity, state, hit.getEntity());
+                dropOnTarget(entity);
                 state = state.afterHit();
                 handle.throwableBlocks$setThrown(state);
             }
@@ -57,12 +56,11 @@ public final class Flight {
         return !target.getUUID().equals(state.owner()) || thrown.tickCount > OWNER_GRACE_TICKS;
     }
 
-    /** Hurts the target and stops the block's sideways motion, so it drops where it hit. */
-    private static void strike(ServerLevel level, Entity thrown, ThrownState state, Entity target) {
-        if (state.damage() > 0) {
-            DamageSource source = level.damageSources().thrown(thrown, level.getEntity(state.owner()));
-            target.hurtServer(level, source, state.damage());
-        }
+    /**
+     * Stops the block's sideways (and upward) motion so it falls straight onto whoever it hit.
+     * Vanilla's landing code then hurts them with the normal falling-block damage.
+     */
+    private static void dropOnTarget(Entity thrown) {
         Vec3 motion = thrown.getDeltaMovement();
         // push() also tells watching players about the new motion.
         thrown.push(-motion.x, motion.y > 0 ? -motion.y : 0, -motion.z);

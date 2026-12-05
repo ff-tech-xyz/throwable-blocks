@@ -1,6 +1,7 @@
 package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
@@ -8,6 +9,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +49,20 @@ final class DefaultBlocksTest {
             Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
             assertTrue(block.asItem() instanceof BlockItem, id + " has no block item");
         }
+    }
+
+    @Test
+    void spikesFlyPointingDown() {
+        for (Block block : BuiltInRegistries.BLOCK) {
+            BlockState state = Thrower.fallingState(block);
+            if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
+                assertEquals(Direction.DOWN, state.getValue(BlockStateProperties.VERTICAL_DIRECTION),
+                        BuiltInRegistries.BLOCK.getKey(block).toString());
+            }
+        }
+        assertEquals(Direction.DOWN, Thrower.fallingState(Blocks.POINTED_DRIPSTONE)
+                .getValue(BlockStateProperties.VERTICAL_DIRECTION));
+        assertEquals(Blocks.SAND.defaultBlockState(), Thrower.fallingState(Blocks.SAND));
     }
 
     @Test
