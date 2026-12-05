@@ -21,22 +21,26 @@ throwable-blocks/
 │   └── src/main/
 │       ├── java/xyz/pyrehaven/throwableblocks/
 │       │   ├── ThrowableBlocks.java
-│       │   │   # Start-up and wiring: the Registrar each loader implements, config load,
-│       │   │   # use-item hook, /throwableblocks reload. No gameplay rules, no loader classes.
+│       │   │   # Start-up and wiring: the Registrar each loader implements, config load at server
+│       │   │   # start, use-item hook, /throwableblocks reload. No gameplay rules, no loader classes.
 │       │   ├── Config.java
-│       │   │   # The one config owner: schema (8 settings per block), defaults (every falling block
-│       │   │   # but scaffolding, plus TNT), reading, checking, writing, the live value, and the
-│       │   │   # seconds/speed maths.
+│       │   │   # The one config owner: schema (8 settings per block), reading, checking, the compact
+│       │   │   # one-line-per-block file format, the live value, and the seconds/speed maths.
+│       │   ├── DefaultBlocks.java
+│       │   │   # Builds the default block list from the running game: every vanilla full block and
+│       │   │   # falling block (not scaffolding), with weight/bounciness from vanilla's material
+│       │   │   # (note-block instrument) and mining time; slime bouncy, honey sticky.
 │       │   ├── ThrowableList.java
 │       │   │   # Turns config block ids into blocks once registries are ready; the only answer to
-│       │   │   # "can this block be thrown, and with what weight and damage?".
+│       │   │   # "can this block be thrown, and how?" and "how bouncy/sticky is this surface?".
 │       │   ├── Thrower.java
 │       │   │   # The one place a block leaves the hand: checks, point-down spike state, spawn spot,
 │       │   │   # switching on vanilla fall damage, launch, sound, vanilla item cooldown, using up the item.
 │       │   ├── Settle.java
-│       │   │   # How a thrown falling block comes to rest: wall/floor/ceiling bounces (slime aware),
-│       │   │   # floor-slipperiness slide, honey sticking, hop toward a placeable spot, vanilla's
-│       │   │   # placement checks, and holding vanilla's in-air timeout while it settles.
+│       │   │   # How a thrown falling block comes to rest: bounces as bouncy as the surface hit (none
+│       │   │   # for heavy blocks), floor-slipperiness slide, sticky surfaces, hop (light) or slide
+│       │   │   # (heavy) toward a placeable spot, vanilla's placement checks, and holding vanilla's
+│       │   │   # in-air timeout while it settles.
 │       │   ├── Flight.java
 │       │   │   # Per-tick behaviour of thrown entities: stop and drop onto the first mob or player
 │       │   │   # in the way; TNT impact fuse. Damage and everything else is vanilla's code.
@@ -69,13 +73,13 @@ throwable-blocks/
 │       │       # Fabric metadata (expanded from gradle.properties).
 │       └── test/java/xyz/pyrehaven/throwableblocks/
 │           ├── ConfigTest.java
-│           │   # Defaults (vanilla damage numbers, movement feel), every block setting, sparse files,
-│           │   # block list replacement, maths, error messages, reload safety.
+│           │   # Compact file round trip, {} meaning, every block setting, heavy threshold, maths,
+│           │   # error messages (incl. old setting names), reload safety.
 │           ├── SettleTest.java
 │           │   # Slide distance on stone vs ice, weight and slide effects, bounce shares and cut-off.
 │           └── DefaultBlocksTest.java
-│               # Defaults match the real game's falling blocks (minus scaffolding, plus TNT); spikes
-│               # fly point-down; unknown ids are skipped.
+│               # Default list covers every full and falling vanilla block (no awkward shapes), material
+│               # feel, vanilla damage and shattering, point-down spikes, throwable vs surface lookup.
 ├── neoforge/
 │   ├── build.gradle
 │   │   # ModDevGradle build of common + NeoForge start-up.
@@ -87,10 +91,8 @@ throwable-blocks/
 ├── build-logic/
 │   # Shared Gradle conventions (multiloader-common / multiloader-loader), same as Happy Artillery.
 ├── docs/
-│   ├── CONFIGURATION.md
-│   │   # Every setting in plain words.
-│   └── throwable-blocks-config.json
-│       # The default config file; a test proves it equals Config.defaults().
+│   └── CONFIGURATION.md
+│       # Every setting in plain words, how landing works, and how the default list is built.
 ├── tools/
 │   ├── LinkCheck.java
 │   │   # Checks the merged jar links against each supported Minecraft version.

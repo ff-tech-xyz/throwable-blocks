@@ -11,8 +11,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.FallingBlock;
-import net.minecraft.world.level.block.HoneyBlock;
-import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -22,13 +20,14 @@ import java.util.function.Predicate;
 /**
  * How a thrown falling block comes to rest. Vanilla places a falling block the instant it touches
  * the ground, and breaks it if that exact spot won't hold it. A thrown block instead bounces off
- * what it hits, slides along the ground (further on slippery blocks), and only lets vanilla place
- * it once it has stopped somewhere it can. If it stops somewhere it can't (a torch, a slab, an
- * edge), it hops toward a spot that works and tries again, for as long as it takes.
+ * what it hits (as bouncy as the block it hit, the same maths as slime), slides along the ground
+ * (further on slippery blocks), and only lets vanilla place it once it has stopped somewhere it
+ * can. If it stops somewhere it can't (a torch, a slab, an edge), it moves toward a spot that works
+ * and tries again, for as long as it takes: light blocks hop there, heavy ones slide.
  *
- * <p>Exceptions: touching honey places it right there, and blocks set to shatter break on their
- * first landing like a falling stalactite. Damage stays vanilla's: every landing runs vanilla's own
- * falling-block damage. Everything here runs on the server only.
+ * <p>Exceptions: heavy blocks never bounce, touching a sticky block (honey) places it right there,
+ * and blocks set to shatter break on their first landing like a falling stalactite. Damage stays
+ * vanilla's: every landing runs vanilla's own falling-block damage. Server side only.
  */
 public final class Settle {
     /** Below this speed (blocks per tick) a block counts as stopped. */
@@ -63,9 +62,8 @@ public final class Settle {
             return;
         }
         boolean touched = block.horizontalCollision || block.verticalCollision;
-        if (touched && settings.sticksToHoney()
-                && touching(level, block, state -> state.getBlock() instanceof HoneyBlock)
-                && stickToHoney(level, block)) {
+        if (touched && touching(level, block, state -> ThrowableList.surface(state.getBlock()).sticky())
+                && stick(level, block)) {
             return;
         }
 
@@ -76,19 +74,18 @@ public final class Settle {
         boolean bounced = false;
 
         if (block.verticalCollisionBelow && before.y < 0) {
-            boolean slime = level.getBlockState(block.getBlockPosBelowThatAffectsMyMovement()).getBlock() instanceof SlimeBlock;
-            y = bounceBack(before.y, slime ? settings.slimeBounce() : settings.bounce());
+            y = bounceBack(before.y, bounciness(level, block, settings, Direction.DOWN));
             bounced = y != 0;
         } else if (block.verticalCollision && !block.verticalCollisionBelow && before.y > 0) {
-            y = bounceBack(before.y, settings.bounce());
+            y = bounceBack(before.y, bounciness(level, block, settings, Direction.UP));
         }
         if (block.horizontalCollision) {
             if (after.x == 0 && before.x != 0) {
-                x = bounceBack(before.x, wallBounce(level, block, Direction.Axis.X, before.x, settings));
+                x = bounceBack(before.x, bounciness(level, block, settings, side(Direction.Axis.X, before.x)));
                 bounced |= x != 0;
             }
             if (after.z == 0 && before.z != 0) {
-                z = bounceBack(before.z, wallBounce(level, block, Direction.Axis.Z, before.z, settings));
+                z = bounceBack(before.z, bounciness(level, block, settings, side(Direction.Axis.Z, before.z)));
                 bounced |= z != 0;
             }
         }
@@ -124,7 +121,7 @@ public final class Settle {
         if (canPlace(level, block.getBlockState(), here)) {
             return true;
         }
-        hopTowardSpace(level, block, here);
+        moveTowardSpace(level, block, here, settings.heavy());
         return false;
     }
 
@@ -160,20 +157,43 @@ public final class Settle {
         return grip(floor.getFriction(), settings);
     }
 
-    private static double wallBounce(
-            ServerLevel level, FallingBlockEntity block, Direction.Axis axis, double speed, Config.BlockSettings settings) {
-        Direction side = Direction.fromAxisAndDirection(axis,
+    /**
+     * How much speed a block keeps bouncing off whatever it hit on one side: the bounciest block
+     * touching that face (the same maths as slime). Heavy blocks never bounce.
+     */
+    private static double bounciness(ServerLevel level, FallingBlockEntity block, Config.BlockSettings settings, Direction side) {
+        if (settings.heavy()) {
+            return 0.0;
+        }
+        AABB box = block.getBoundingBox();
+        AABB face = switch (side) {
+            case DOWN -> new AABB(box.minX, box.minY - TOUCH_MARGIN, box.minZ, box.maxX, box.minY, box.maxZ);
+            case UP -> new AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + TOUCH_MARGIN, box.maxZ);
+            case WEST -> new AABB(box.minX - TOUCH_MARGIN, box.minY, box.minZ, box.minX, box.maxY, box.maxZ);
+            case EAST -> new AABB(box.maxX, box.minY, box.minZ, box.maxX + TOUCH_MARGIN, box.maxY, box.maxZ);
+            case NORTH -> new AABB(box.minX, box.minY, box.minZ - TOUCH_MARGIN, box.maxX, box.maxY, box.minZ);
+            case SOUTH -> new AABB(box.minX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ + TOUCH_MARGIN);
+        };
+        double bounciest = 0.0;
+        for (BlockPos pos : BlockPos.betweenClosed(face)) {
+            BlockState state = level.getBlockState(pos);
+            if (!state.getCollisionShape(level, pos).isEmpty()) {
+                bounciest = Math.max(bounciest, ThrowableList.surface(state.getBlock()).bouncy());
+            }
+        }
+        return bounciest;
+    }
+
+    private static Direction side(Direction.Axis axis, double speed) {
+        return Direction.fromAxisAndDirection(axis,
                 speed > 0 ? Direction.AxisDirection.POSITIVE : Direction.AxisDirection.NEGATIVE);
-        AABB face = block.getBoundingBox().expandTowards(Vec3.atLowerCornerOf(side.getUnitVec3i()).scale(TOUCH_MARGIN));
-        boolean slime = anyBlock(level, face, state -> state.getBlock() instanceof SlimeBlock);
-        return slime ? settings.slimeBounce() : settings.bounce();
     }
 
     /**
-     * Places the block where it is, the way vanilla does when it lands; sand on a honey wall then
-     * falls as normal. False if that spot is taken, so the block just carries on.
+     * Places the block where it is, the way vanilla does when it lands; sand stuck to a honey wall
+     * then falls as normal. False if that spot is taken, so the block just carries on.
      */
-    private static boolean stickToHoney(ServerLevel level, FallingBlockEntity block) {
+    private static boolean stick(ServerLevel level, FallingBlockEntity block) {
         BlockPos pos = block.blockPosition();
         BlockState current = level.getBlockState(pos);
         BlockState state = block.getBlockState();
@@ -189,16 +209,19 @@ public final class Settle {
         return true;
     }
 
-    /** A small jump toward the nearest spot that would hold the block, or a random one if none is near. */
-    private static void hopTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here) {
-        BlockPos target = nearestPlaceable(level, block.getBlockState(), here);
+    /**
+     * Moves the block toward the nearest spot that would hold it, or a random way if none is near.
+     * Light blocks hop (and can hop up a step); heavy blocks slide along the ground (or off an edge).
+     */
+    private static void moveTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here, boolean heavy) {
+        BlockPos target = nearestPlaceable(level, block.getBlockState(), here, heavy);
         Vec3 from = block.position();
         Vec3 direction;
-        double up = 0.32;
+        double up = heavy ? 0.0 : 0.32;
         if (target != null) {
             Vec3 to = Vec3.atBottomCenterOf(target);
             direction = new Vec3(to.x - from.x, 0, to.z - from.z);
-            if (target.getY() > here.getY()) {
+            if (!heavy && target.getY() > here.getY()) {
                 up = 0.45;
             }
         } else {
@@ -212,10 +235,11 @@ public final class Settle {
         tellPlayers(block);
     }
 
-    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here) {
+    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean heavy) {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (int dy : new int[] {0, 1, -1}) {
+        // A heavy block can't climb, so it only looks level with itself or one step down.
+        for (int dy : heavy ? new int[] {0, -1} : new int[] {0, 1, -1}) {
             for (int dx = -SEARCH_RADIUS; dx <= SEARCH_RADIUS; dx++) {
                 for (int dz = -SEARCH_RADIUS; dz <= SEARCH_RADIUS; dz++) {
                     if (dx == 0 && dz == 0) {
@@ -252,8 +276,7 @@ public final class Settle {
     }
 
     private static Config.BlockSettings settingsOf(FallingBlockEntity block) {
-        Config.BlockSettings settings = ThrowableList.settingsFor(block.getBlockState().getBlock());
-        // Removed from the config while in the air: finish the flight with the default feel.
-        return settings != null ? settings : Config.BlockSettings.DEFAULT;
+        // Unlisted (removed from the config while in the air, say): finish with the default feel.
+        return ThrowableList.surface(block.getBlockState().getBlock());
     }
 }

@@ -32,8 +32,11 @@ final class SettleTest {
     void heavyBlocksGripHarderAndSlideSettingLoosens() {
         Config.BlockSettings sand = Config.BlockSettings.DEFAULT;
         assertTrue(Settle.grip(STONE, sand.withWeight(3)) < Settle.grip(STONE, sand));
-        assertTrue(Settle.grip(STONE, sand.withMovement(2, 0.15, 0.8)) > Settle.grip(STONE, sand));
+        assertTrue(Settle.grip(STONE, sand.withSlide(2)) > Settle.grip(STONE, sand));
         assertEquals(0.0, Settle.grip(STONE, sand.withWeight(100)));
+        // A heavy block barely slides on stone but still moves on ice.
+        assertTrue(slide(0.4, Settle.grip(STONE, sand.withWeight(2.5))) < 0.2);
+        assertTrue(slide(0.4, Settle.grip(ICE, sand.withWeight(2.5))) > 0.8);
     }
 
     @Test

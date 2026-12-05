@@ -36,26 +36,33 @@ public final class ThrowableBlocks {
         void registerServerStarted(Runnable onStarted);
     }
 
-    /** Loads the config from the loader's config folder, then hooks everything up. */
+    /**
+     * Hooks everything up. The config is read when the server starts rather than here, because
+     * the default block list is built from the game's blocks, and every mod's blocks are only
+     * registered by then.
+     */
     public static void start(Path configDir, Registrar registrar) {
         Objects.requireNonNull(registrar, "registrar");
         Path configPath = configDir.resolve(CONFIG_FILE);
+        registrar.registerUseItem();
+        registrar.registerCommands(configPath);
+        registrar.registerServerStarted(() -> loadConfig(configPath));
+    }
+
+    static void loadConfig(Path configPath) {
         try {
-            Config.load(configPath);
+            ThrowableList.rebuild(Config.load(configPath));
         } catch (IOException failure) {
             throw new UncheckedIOException("Couldn't read Throwable Blocks config " + configPath, failure);
         } catch (IllegalArgumentException problem) {
             throw new IllegalStateException(
                     "Throwable Blocks config " + configPath + " has a problem: " + problem.getMessage(), problem);
         }
-        registrar.registerUseItem();
-        registrar.registerCommands(configPath);
-        registrar.registerServerStarted(() -> ThrowableList.rebuild(Config.current()));
     }
 
     /** Right-click with an item, not aimed at a block. PASS lets vanilla carry on as normal. */
     public static InteractionResult onUseItem(Player player, InteractionHand hand) {
-        if (player instanceof ServerPlayer serverPlayer) {
+        if (player instanceof ServerPlayer serverPlayer && Config.current() != null) {
             return Thrower.tryThrow(serverPlayer, hand);
         }
         return InteractionResult.PASS;

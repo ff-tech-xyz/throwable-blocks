@@ -1,5 +1,8 @@
 package xyz.pyrehaven.throwableblocks;
 
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -7,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,80 +22,69 @@ final class ConfigTest {
     @TempDir
     Path dir;
 
+    @BeforeAll
+    static void bootstrapMinecraft() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
-    void firstStartWritesTheDefaults() throws IOException {
+    void firstStartWritesTheDefaultsAndReadsThemBack() throws IOException {
         Path file = dir.resolve("throwable-blocks.json");
         Config loaded = Config.load(file);
         assertEquals(Config.defaults(), loaded);
         assertSame(loaded, Config.current());
-        assertEquals(Config.defaults(), Config.parse(Files.readString(file, StandardCharsets.UTF_8)));
+        assertEquals(loaded, parse(Files.readString(file, StandardCharsets.UTF_8)));
     }
 
     @Test
-    void documentedExampleIsTheDefaults() throws IOException {
-        String example = Files.readString(Path.of("docs", "throwable-blocks-config.json"), StandardCharsets.UTF_8);
-        assertEquals(Config.defaults(), Config.parse(example));
+    void writtenFileIsOneShortLinePerBlock() {
+        String json = Config.defaults().toJson();
+        assertTrue(json.contains("\"minecraft:sand\": {}\n") || json.contains("\"minecraft:sand\": {},\n"), json);
+        assertTrue(json.contains("\"minecraft:stone\": { \"weight\": 2.5 }"), "stone line");
+        assertTrue(json.contains("\"minecraft:slime_block\": { \"bouncy\": 0.8 }"), "slime line");
+        assertTrue(json.contains("\"minecraft:honey_block\": { \"sticky\": true }"), "honey line");
+        for (String line : json.split("\n")) {
+            assertTrue(line.length() < 140, "long line: " + line);
+        }
     }
 
     @Test
     void leftOutSettingsUseDefaults() {
-        Config config = Config.parse("{ \"throwSpeed\": 2.0 }");
+        Config config = parse("{ \"throwSpeed\": 2.0 }");
         assertEquals(2.0, config.throwSpeed());
         assertEquals(Config.defaults().blocks(), config.blocks());
-        assertEquals(Config.defaults().tnt(), config.tnt());
+        assertEquals(new Config.Tnt(true, 4.0), config.tnt());
     }
 
     @Test
-    void blocksListReplacesTheDefaultList() {
-        Config config = Config.parse("{ \"blocks\": { \"minecraft:stone\": { \"weight\": 2 } } }");
-        assertEquals(1, config.blocks().size());
-        Config.BlockSettings stone = config.blocks().get("minecraft:stone");
-        assertEquals(2.0, stone.weight());
-        assertEquals(Config.BlockSettings.DEFAULT.withWeight(2.0), stone);
-    }
-
-    @Test
-    void damageDefaultsAreVanillas() {
-        Map<String, Config.BlockSettings> blocks = Config.defaults().blocks();
-        for (String anvil : List.of("minecraft:anvil", "minecraft:chipped_anvil", "minecraft:damaged_anvil")) {
-            assertEquals(2.0, blocks.get(anvil).damagePerBlock(), anvil); // AnvilBlock
-            assertEquals(40, blocks.get(anvil).maxDamage(), anvil);
-        }
-        for (String spike : List.of("minecraft:pointed_dripstone", "minecraft:sulfur_spike")) {
-            assertEquals(6.0, blocks.get(spike).damagePerBlock(), spike); // one-block stalactite
-            assertEquals(40, blocks.get(spike).maxDamage(), spike);
-        }
-        blocks.forEach((id, settings) -> {
-            if (!id.contains("anvil") && !id.equals("minecraft:pointed_dripstone") && !id.equals("minecraft:sulfur_spike")) {
-                assertEquals(0.0, settings.damagePerBlock(), id + " doesn't hurt in vanilla");
-            }
-        });
+    void emptyBlockEntryMeansDefault() {
+        Config config = parse("{ \"blocks\": { \"minecraft:stone\": {} } }");
+        assertEquals(Map.of("minecraft:stone", Config.BlockSettings.DEFAULT), config.blocks());
+        Config.BlockSettings blank = Config.BlockSettings.DEFAULT;
+        assertEquals(1.0, blank.weight());
+        assertEquals(0.15, blank.bouncy());
+        assertFalse(blank.sticky());
+        assertTrue(blank.throwable());
+        assertFalse(blank.heavy());
     }
 
     @Test
     void everyBlockSettingCanBeSet() {
-        Config config = Config.parse("""
+        Config config = parse("""
                 { "blocks": { "minecraft:stone": {
-                    "weight": 2, "damagePerBlock": 1.5, "maxDamage": 20, "slide": 0.5,
-                    "bounce": 0.4, "slimeBounce": 0.9, "sticksToHoney": false, "shatters": true } } }
+                    "weight": 2, "bouncy": 0.4, "sticky": true, "slide": 0.5, "damagePerBlock": 1.5,
+                    "maxDamage": 20, "shatters": true, "throwable": false } } }
                 """);
-        assertEquals(new Config.BlockSettings(2, 1.5, 20, 0.5, 0.4, 0.9, false, true),
+        assertEquals(new Config.BlockSettings(2, 0.4, true, 0.5, 1.5, 20, true, false),
                 config.blocks().get("minecraft:stone"));
-        assertEquals(config, Config.parse(config.toJson()));
+        assertEquals(config, parse(config.toJson()));
     }
 
     @Test
-    void movementDefaultsAreTheAgreedOnes() {
-        Map<String, Config.BlockSettings> blocks = Config.defaults().blocks();
-        Config.BlockSettings sand = blocks.get("minecraft:sand");
-        assertEquals(0.15, sand.bounce());
-        assertEquals(0.8, sand.slimeBounce());
-        assertTrue(sand.sticksToHoney());
-        assertFalse(sand.shatters());
-        for (String spike : List.of("minecraft:pointed_dripstone", "minecraft:sulfur_spike")) {
-            assertTrue(blocks.get(spike).shatters(), spike);
-            assertFalse(blocks.get(spike).sticksToHoney(), spike);
-        }
+    void heavyStartsAtWeightTwo() {
+        assertFalse(Config.BlockSettings.DEFAULT.withWeight(1.9).heavy());
+        assertTrue(Config.BlockSettings.DEFAULT.withWeight(2.0).heavy());
     }
 
     @Test
@@ -105,7 +96,7 @@ final class ConfigTest {
 
     @Test
     void secondsBecomeTicks() {
-        Config config = Config.parse("{ \"cooldownSeconds\": 0.5, \"tnt\": { \"fuseSeconds\": 4 } }");
+        Config config = parse("{ \"cooldownSeconds\": 0.5, \"tnt\": { \"fuseSeconds\": 4 } }");
         assertEquals(10, config.cooldownTicks());
         assertEquals(80, config.fuseTicks());
         assertTrue(config.tnt().explodeOnImpact());
@@ -117,13 +108,15 @@ final class ConfigTest {
         assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"weight\": -1 } } }", "minecraft:sand");
         assertProblem("{ \"blocks\": { \"Sand\": {} } }", "Sand");
         assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"wieght\": 1 } } }", "wieght");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"bouncy\": 1.0 } } }", "bouncy");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"slide\": 0 } } }", "slide");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"sticky\": 1 } } }", "sticky");
+        assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"maxDamage\": 2.5 } } }", "maxDamage");
+        // Settings from earlier test builds are named so they can be fixed.
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"slimeBounce\": 0.8 } } }", "slimeBounce");
+        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"damage\": 2 } } }", "damage");
         assertProblem("{ \"consumeItem\": \"yes\" }", "consumeItem");
         assertProblem("{ \"throwspeed\": 1 }", "throwspeed");
-        assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"maxDamage\": 2.5 } } }", "maxDamage");
-        assertProblem("{ \"blocks\": { \"minecraft:anvil\": { \"damage\": 2 } } }", "damage");
-        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"bounce\": 1.0 } } }", "bounce");
-        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"slide\": 0 } } }", "slide");
-        assertProblem("{ \"blocks\": { \"minecraft:sand\": { \"shatters\": 1 } } }", "shatters");
         assertProblem("not json", "JSON");
     }
 
@@ -136,9 +129,12 @@ final class ConfigTest {
         assertSame(before, Config.current());
     }
 
+    private static Config parse(String json) {
+        return Config.parse(json, Config::defaults);
+    }
+
     private static void assertProblem(String json, String mentioned) {
-        IllegalArgumentException problem = assertThrows(IllegalArgumentException.class, () -> Config.parse(json));
+        IllegalArgumentException problem = assertThrows(IllegalArgumentException.class, () -> parse(json));
         assertTrue(problem.getMessage().contains(mentioned), problem.getMessage());
-        assertFalse(problem.getMessage().isBlank());
     }
 }

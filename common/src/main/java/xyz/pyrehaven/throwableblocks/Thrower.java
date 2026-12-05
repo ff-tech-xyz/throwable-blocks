@@ -39,7 +39,7 @@ public final class Thrower {
             return InteractionResult.PASS;
         }
         Block block = blockItem.getBlock();
-        Config.BlockSettings settings = ThrowableList.settingsFor(block);
+        Config.BlockSettings settings = ThrowableList.throwable(block);
         if (settings == null || !player.mayBuild() || carriesData(stack)) {
             return InteractionResult.PASS;
         }

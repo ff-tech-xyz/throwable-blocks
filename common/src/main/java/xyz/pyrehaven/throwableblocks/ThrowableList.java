@@ -13,8 +13,8 @@ import java.util.Objects;
 
 /**
  * Turns the config's block ids into real blocks. The one place that answers "can this block be
- * thrown, and how heavy is it?". Rebuilt when the server starts and after a reload, once every
- * block (modded ones too) is registered.
+ * thrown, and how?" and "how does this block act when something thrown hits it?". Rebuilt when the
+ * server starts and after a reload, once every block (modded ones too) is registered.
  */
 public final class ThrowableList {
     private static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
@@ -34,11 +34,18 @@ public final class ThrowableList {
             resolved.put(BuiltInRegistries.BLOCK.getValue(key), settings);
         });
         blocks = Map.copyOf(resolved);
-        LOGGER.info("{} blocks can be thrown.", resolved.size());
+        LOGGER.info("{} blocks can be thrown.", resolved.values().stream().filter(Config.BlockSettings::throwable).count());
     }
 
+    /** The settings to throw this block with, or null if it can't be thrown. */
     @Nullable
-    public static Config.BlockSettings settingsFor(Block block) {
-        return blocks.get(block);
+    public static Config.BlockSettings throwable(Block block) {
+        Config.BlockSettings settings = blocks.get(block);
+        return settings != null && settings.throwable() ? settings : null;
+    }
+
+    /** How this block acts when something thrown hits it; unlisted blocks are plain surfaces. */
+    public static Config.BlockSettings surface(Block block) {
+        return blocks.getOrDefault(block, Config.BlockSettings.DEFAULT);
     }
 }
