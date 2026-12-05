@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The light rules on a fake world: where a light may go, and that a block only ever has one. */
 final class ThrowLightTest {
+    private static final UUID OWNER = UUID.randomUUID();
+    private final ThrowLight.Caps caps = new ThrowLight.Caps(ThrowLight.MAX_LIGHTS_GLOBAL, ThrowLight.MAX_LIGHTS_PER_PLAYER);
     @BeforeAll
     static void bootstrapMinecraft() {
         SharedConstants.tryDetectVersion();
@@ -59,10 +62,10 @@ final class ThrowLightTest {
         FakeCells world = new FakeCells(pos -> true);
         BlockPos a = new BlockPos(0, 64, 0);
         BlockPos b = new BlockPos(1, 64, 0);
-        ThrowLight.LightHandle first = ThrowLight.move(world, null, null, a, 15);
+        ThrowLight.LightHandle first = ThrowLight.move(world, null, null, a, 15, caps, OWNER);
         assertNotNull(first);
         assertEquals(1, world.lights());
-        ThrowLight.LightHandle second = ThrowLight.move(world, null, first, b, 15);
+        ThrowLight.LightHandle second = ThrowLight.move(world, null, first, b, 15, caps, OWNER);
         assertNotNull(second);
         assertEquals(b, second.pos());
         assertEquals(1, world.lights(), "no trail");
@@ -77,9 +80,9 @@ final class ThrowLightTest {
     void stayingInTheSameCellWritesNothing() {
         FakeCells world = new FakeCells(pos -> true);
         BlockPos a = new BlockPos(0, 64, 0);
-        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15);
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15, caps, OWNER);
         int writes = world.writes.size();
-        assertSame(handle, ThrowLight.move(world, null, handle, a, 15));
+        assertSame(handle, ThrowLight.move(world, null, handle, a, 15, caps, OWNER));
         assertEquals(writes, world.writes.size());
         assertEquals(1, world.lights());
     }
@@ -90,13 +93,13 @@ final class ThrowLightTest {
         BlockPos a = new BlockPos(0, 64, 0);
         BlockPos wall = new BlockPos(1, 64, 0);
         world.set(wall, Blocks.STONE.defaultBlockState());
-        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15);
-        assertNull(ThrowLight.move(world, null, handle, wall, 15));
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, a, 15, caps, OWNER);
+        assertNull(ThrowLight.move(world, null, handle, wall, 15, caps, OWNER));
         assertEquals(0, world.lights());
         assertEquals(Blocks.STONE.defaultBlockState(), world.get(wall), "never overwritten");
         // Unloaded or out-of-bounds cells get no light either.
         FakeCells unloaded = new FakeCells(pos -> false);
-        assertNull(ThrowLight.move(unloaded, null, null, a, 15));
+        assertNull(ThrowLight.move(unloaded, null, null, a, 15, caps, OWNER));
         assertEquals(0, unloaded.lights());
     }
 
@@ -106,18 +109,68 @@ final class ThrowLightTest {
         BlockPos pool = new BlockPos(0, 60, 0);
         BlockPos air = new BlockPos(0, 61, 0);
         world.set(pool, Blocks.WATER.defaultBlockState());
-        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, pool, 15);
+        ThrowLight.LightHandle handle = ThrowLight.move(world, null, null, pool, 15, caps, OWNER);
         assertNotNull(handle);
         assertTrue(handle.wasWater());
-        assertNotNull(ThrowLight.move(world, null, handle, air, 15));
+        assertNotNull(ThrowLight.move(world, null, handle, air, 15, caps, OWNER));
         assertEquals(Blocks.WATER.defaultBlockState(), world.get(pool));
 
         // A player put a block where the light was: restoring must not touch it.
         BlockPos other = new BlockPos(5, 64, 5);
-        ThrowLight.LightHandle placed = ThrowLight.move(world, null, null, other, 15);
+        ThrowLight.LightHandle placed = ThrowLight.move(world, null, null, other, 15, caps, OWNER);
         world.set(other, Blocks.DIRT.defaultBlockState());
         ThrowLight.restore(world, placed);
         assertEquals(Blocks.DIRT.defaultBlockState(), world.get(other));
+    }
+
+    @Test
+    void capsHoldAtThirtyTwoTotalAndFourPerPlayer() {
+        assertEquals(32, ThrowLight.MAX_LIGHTS_GLOBAL);
+        assertEquals(4, ThrowLight.MAX_LIGHTS_PER_PLAYER);
+        UUID alex = UUID.randomUUID();
+        for (int i = 0; i < 4; i++) {
+            assertTrue(caps.tryTake(alex));
+        }
+        assertFalse(caps.tryTake(alex), "5th light for one player");
+        for (int player = 0; player < 7; player++) {
+            UUID someone = UUID.randomUUID();
+            for (int i = 0; i < 4; i++) {
+                assertTrue(caps.tryTake(someone));
+            }
+        }
+        assertEquals(32, caps.total());
+        assertFalse(caps.tryTake(UUID.randomUUID()), "33rd light");
+        caps.giveBack(alex);
+        assertEquals(3, caps.of(alex));
+        assertTrue(caps.tryTake(UUID.randomUUID()), "a released slot is free again");
+    }
+
+    @Test
+    void releasingTwiceFreesTheSlotOnce() {
+        FakeCells world = new FakeCells(pos -> true);
+        ThrownState state = new ThrownState(OWNER, 15);
+        state.setLight(ThrowLight.move(world, null, null, new BlockPos(0, 64, 0), 15, caps, OWNER));
+        assertNotNull(state.light());
+        assertEquals(1, caps.total());
+        ThrowLight.release(state, world, caps);
+        assertEquals(0, caps.total());
+        assertEquals(0, world.lights());
+        assertNull(state.light());
+        ThrowLight.release(state, world, caps);
+        assertEquals(0, caps.total());
+    }
+
+    @Test
+    void overTheCapTheBlockFliesUnlit() {
+        ThrowLight.Caps full = new ThrowLight.Caps(1, 1);
+        FakeCells world = new FakeCells(pos -> true);
+        assertNotNull(ThrowLight.move(world, null, null, new BlockPos(0, 64, 0), 15, full, OWNER));
+        assertNull(ThrowLight.move(world, null, null, new BlockPos(5, 64, 0), 15, full, UUID.randomUUID()));
+        assertEquals(1, world.lights());
+        // Moving its own light doesn't need a second slot.
+        ThrowLight.LightHandle first = new ThrowLight.LightHandle(null, new BlockPos(0, 64, 0), false);
+        assertNotNull(ThrowLight.move(world, null, first, new BlockPos(1, 64, 0), 15, full, OWNER));
+        assertEquals(1, world.lights());
     }
 
     private static BlockState flowingWater() {

@@ -1,11 +1,17 @@
 package xyz.pyrehaven.throwableblocks.neoforge;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import xyz.pyrehaven.throwableblocks.ThrowableBlocks;
+
+import java.util.function.BiConsumer;
 
 /** NeoForge start-up: hooks NeoForge's events up to Throwable Blocks, the same ones Fabric uses. */
 @Mod("throwable_blocks")
@@ -25,6 +31,20 @@ public final class ThrowableBlocksNeoForge {
                     event.setCanceled(true);
                 }
             });
+        }
+
+        @Override
+        public void registerChunkUnload(BiConsumer<ServerLevel, ChunkAccess> onUnload) {
+            gameBus.addListener(ChunkEvent.Unload.class, event -> {
+                if (event.getLevel() instanceof ServerLevel level) {
+                    onUnload.accept(level, event.getChunk());
+                }
+            });
+        }
+
+        @Override
+        public void registerServerStopping(Runnable onStopping) {
+            gameBus.addListener(ServerStoppingEvent.class, event -> onStopping.run());
         }
     }
 }

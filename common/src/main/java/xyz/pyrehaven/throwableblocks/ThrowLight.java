@@ -2,6 +2,8 @@ package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -11,18 +13,32 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
 /**
  * Light for glowing blocks in flight, server-side, with a vanilla {@code minecraft:light} block in
  * the cell the thrown block is in. Each tick the light moves with the block: the old one is removed
  * before the new one is placed, so a thrown block never has more than one light and never leaves a
  * trail. Lights only go into air or a water source, and removing one only touches a cell that is
- * still a light block.
+ * still a light block. Lights are also removed when the block lands, when the entity is removed for
+ * any reason, when its chunk unloads and when the server stops. At most {@link #MAX_LIGHTS_GLOBAL}
+ * lights exist at once, {@link #MAX_LIGHTS_PER_PLAYER} per thrower; past that blocks fly unlit.
  */
 public final class ThrowLight {
     private static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
     /** Tell watching players, no neighbour or shape updates, no drops. The light engine still relights. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    static final int MAX_LIGHTS_GLOBAL = 32;
+    static final int MAX_LIGHTS_PER_PLAYER = 4;
     private static boolean warnedUnloaded;
+    /** Thrown blocks that currently have a light, for the caps and the unload/stop sweeps. Server thread only. */
+    private static final Set<ThrownState> LIT = new LinkedHashSet<>();
+    private static final Caps CAPS = new Caps(MAX_LIGHTS_GLOBAL, MAX_LIGHTS_PER_PLAYER);
 
     private ThrowLight() {}
 
@@ -53,28 +69,36 @@ public final class ThrowLight {
         if (handle != null && handle.level() != level) {
             release(state);
         }
-        state.setLight(move(cells(level), level, state.light(), target, state.lightLevel()));
+        LightHandle after = move(cells(level), level, state.light(), target, state.lightLevel(), CAPS, state.owner());
+        state.setLight(after);
+        if (after != null) {
+            LIT.add(state);
+        } else {
+            LIT.remove(state);
+        }
     }
 
     /**
      * One step of the follow rule. Staying in the same cell (and the light is still there) changes
      * nothing. Otherwise the old light is removed first, then a new one is placed if the target cell
-     * allows it. Returns the handle after the step: 0 or 1 light, never more.
+     * allows it and the caps have room. Returns the handle after the step: 0 or 1 light, never more.
      */
     @Nullable
-    static LightHandle move(Cells cells, @Nullable ServerLevel level, @Nullable LightHandle current, BlockPos target, int lightLevel) {
+    static LightHandle move(Cells cells, @Nullable ServerLevel level, @Nullable LightHandle current, BlockPos target,
+            int lightLevel, Caps caps, UUID owner) {
         if (current != null && current.pos().equals(target) && cells.get(target).is(Blocks.LIGHT)) {
             return current;
         }
         if (current != null) {
             restore(cells, current);
+            caps.giveBack(owner);
         }
         if (!cells.usable(target)) {
             return null;
         }
         BlockState there = cells.get(target);
         BlockState light = lightFor(there, lightLevel);
-        if (light == null) {
+        if (light == null || !caps.tryTake(owner)) {
             return null;
         }
         cells.set(target, light);
@@ -84,13 +108,46 @@ public final class ThrowLight {
     /** Removes this block's light, if it has one. Safe to call any number of times. */
     public static void release(ThrownState state) {
         LightHandle handle = state.light();
+        if (handle != null) {
+            release(state, handle.level() == null ? null : cells(handle.level()), CAPS);
+        }
+    }
+
+    static void release(ThrownState state, @Nullable Cells cells, Caps caps) {
+        LightHandle handle = state.light();
         if (handle == null) {
             return;
         }
         state.setLight(null);
-        if (handle.level() != null) {
-            restore(cells(handle.level()), handle);
+        LIT.remove(state);
+        caps.giveBack(state.owner());
+        if (cells != null) {
+            restore(cells, handle);
         }
+    }
+
+    /**
+     * A chunk is unloading: remove every light in it now, writing straight into the chunk (it may
+     * already be out of the level's loaded-chunk lookup), so it is never saved with one of our lights.
+     */
+    public static void releaseChunk(ServerLevel level, ChunkAccess chunk) {
+        ChunkPos chunkPos = chunk.getPos();
+        for (ThrownState state : new ArrayList<>(LIT)) {
+            LightHandle handle = state.light();
+            if (handle != null && handle.level() == level
+                    && new ChunkPos(handle.pos().getX() >> 4, handle.pos().getZ() >> 4).equals(chunkPos)) {
+                release(state, chunkCells(level, chunk), CAPS);
+            }
+        }
+    }
+
+    /** The server is stopping (before the worlds save): remove every light and forget everything. */
+    public static void releaseAll() {
+        for (ThrownState state : new ArrayList<>(LIT)) {
+            release(state);
+        }
+        LIT.clear();
+        CAPS.clear();
     }
 
     /** Puts back air or water, but only if the cell is still a light block (someone may have replaced it). */
@@ -125,6 +182,74 @@ public final class ThrowLight {
 
     private static boolean waterSource(BlockState state) {
         return state.is(Blocks.WATER) && state.getFluidState().isSource();
+    }
+
+    /** Counts lights in use, in total and per thrower. */
+    static final class Caps {
+        private final int maxTotal;
+        private final int maxPerOwner;
+        private final Map<UUID, Integer> perOwner = new HashMap<>();
+        private int total;
+
+        Caps(int maxTotal, int maxPerOwner) {
+            this.maxTotal = maxTotal;
+            this.maxPerOwner = maxPerOwner;
+        }
+
+        boolean tryTake(UUID owner) {
+            if (total >= maxTotal || perOwner.getOrDefault(owner, 0) >= maxPerOwner) {
+                return false;
+            }
+            total++;
+            perOwner.merge(owner, 1, Integer::sum);
+            return true;
+        }
+
+        void giveBack(UUID owner) {
+            Integer count = perOwner.get(owner);
+            if (count == null) {
+                return;
+            }
+            total--;
+            if (count <= 1) {
+                perOwner.remove(owner);
+            } else {
+                perOwner.put(owner, count - 1);
+            }
+        }
+
+        int total() {
+            return total;
+        }
+
+        int of(UUID owner) {
+            return perOwner.getOrDefault(owner, 0);
+        }
+
+        void clear() {
+            perOwner.clear();
+            total = 0;
+        }
+    }
+
+    private static Cells chunkCells(ServerLevel level, ChunkAccess chunk) {
+        return new Cells() {
+            @Override
+            public BlockState get(BlockPos pos) {
+                return chunk.getBlockState(pos);
+            }
+
+            @Override
+            public void set(BlockPos pos, BlockState state) {
+                chunk.setBlockState(pos, state, FLAGS);
+                level.getChunkSource().getLightEngine().checkBlock(pos);
+            }
+
+            @Override
+            public boolean usable(BlockPos pos) {
+                return true;
+            }
+        };
     }
 
     private static Cells cells(ServerLevel level) {
