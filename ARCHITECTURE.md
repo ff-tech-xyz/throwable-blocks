@@ -19,7 +19,8 @@ jar only uses game code present in every supported version. No config, no comman
 Glowstone, sea lantern and froglights carry their light level while they fly. At the end of each
 tick `ThrowLight` puts one `minecraft:light` block in the cell the block is in (air or a water
 source only) and removes the previous one in the same tick, so there is never a trail. Lights are
-also removed on landing, entity removal, chunk unload and server stop; caps are 32 total, 4 per player.
+also removed on landing, when the block stops ticking (its chunk is about to unload: the player
+left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per player.
 
 ## Tree
 ```text
@@ -34,6 +35,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
   ThrownEntity.java      interface the Entity mixin adds to carry ThrownState
   mixin/
     EntityThrownMixin.java          ThrownState field on every entity; releases light on removal
+    EntityTickingEndMixin.java      releases light when a thrown block stops ticking (before unload)
     FallingBlockEntityInvoker.java  vanilla's private falling-block constructor
     FallingBlockEntityMixin.java    Flight/Settle hooks, light follow at tick return
     PrimedTntMixin.java             Flight hook for thrown TNT

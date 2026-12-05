@@ -168,7 +168,7 @@ final class ThrowLightTest {
         assertNull(ThrowLight.move(world, null, null, new BlockPos(5, 64, 0), 15, full, UUID.randomUUID()));
         assertEquals(1, world.lights());
         // Moving its own light doesn't need a second slot.
-        ThrowLight.LightHandle first = new ThrowLight.LightHandle(null, new BlockPos(0, 64, 0), false);
+        ThrowLight.LightHandle first = new ThrowLight.LightHandle(null, new BlockPos(0, 64, 0), false, null);
         assertNotNull(ThrowLight.move(world, null, first, new BlockPos(1, 64, 0), 15, full, OWNER));
         assertEquals(1, world.lights());
     }

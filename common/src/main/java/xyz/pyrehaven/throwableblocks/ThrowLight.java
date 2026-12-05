@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -42,8 +43,12 @@ public final class ThrowLight {
 
     private ThrowLight() {}
 
-    /** Where a thrown block's light currently is, and what was there before it (air or a water source). */
-    public record LightHandle(@Nullable ServerLevel level, BlockPos pos, boolean wasWater) {}
+    /**
+     * Where a thrown block's light currently is and what was there before it (air or a water source).
+     * {@code chunk} is the chunk it was placed in: when a player leaves, the chunk drops out of the
+     * level's loaded-chunk lookup a few ticks before it is saved, and the light is removed through it.
+     */
+    public record LightHandle(@Nullable ServerLevel level, BlockPos pos, boolean wasWater, @Nullable LevelChunk chunk) {}
 
     /** The few world operations the light needs, so the rules can be tested without a level. */
     interface Cells {
@@ -69,7 +74,12 @@ public final class ThrowLight {
         if (handle != null && handle.level() != level) {
             release(state);
         }
-        LightHandle after = move(cells(level), level, state.light(), target, state.lightLevel(), CAPS, state.owner());
+        LightHandle before = state.light();
+        LightHandle after = move(cells(level), level, before, target, state.lightLevel(), CAPS, state.owner());
+        if (after != null && after != before) {
+            after = new LightHandle(level, after.pos(), after.wasWater(),
+                    level.getChunkSource().getChunkNow(target.getX() >> 4, target.getZ() >> 4));
+        }
         state.setLight(after);
         if (after != null) {
             LIT.add(state);
@@ -102,15 +112,27 @@ public final class ThrowLight {
             return null;
         }
         cells.set(target, light);
-        return new LightHandle(level, target.immutable(), waterSource(there));
+        return new LightHandle(level, target.immutable(), waterSource(there), null);
     }
 
     /** Removes this block's light, if it has one. Safe to call any number of times. */
     public static void release(ThrownState state) {
         LightHandle handle = state.light();
         if (handle != null) {
-            release(state, handle.level() == null ? null : cells(handle.level()), CAPS);
+            release(state, cellsFor(handle), CAPS);
         }
+    }
+
+    /** The level while the light's chunk is loaded; after that, the chunk it was placed in. */
+    @Nullable
+    private static Cells cellsFor(LightHandle handle) {
+        ServerLevel level = handle.level();
+        if (level == null) {
+            return null;
+        }
+        BlockPos pos = handle.pos();
+        boolean loaded = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
+        return loaded || handle.chunk() == null ? cells(level) : chunkCells(level, handle.chunk());
     }
 
     static void release(ThrownState state, @Nullable Cells cells, Caps caps) {
@@ -127,8 +149,9 @@ public final class ThrowLight {
     }
 
     /**
-     * A chunk is unloading: remove every light in it now, writing straight into the chunk (it may
-     * already be out of the level's loaded-chunk lookup), so it is never saved with one of our lights.
+     * A chunk is unloading: remove every light still in it, writing straight into the chunk (it is
+     * already out of the level's loaded-chunk lookup), so it is never saved with one of our lights.
+     * Normally the light is already gone, removed when the block stopped ticking.
      */
     public static void releaseChunk(ServerLevel level, ChunkAccess chunk) {
         ChunkPos chunkPos = chunk.getPos();
@@ -247,7 +270,7 @@ public final class ThrowLight {
 
             @Override
             public boolean usable(BlockPos pos) {
-                return true;
+                return level.isInWorldBounds(pos);
             }
         };
     }

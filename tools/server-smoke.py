@@ -15,7 +15,7 @@ FABRIC_API = {  # Fabric API build per Minecraft version (from the Gradle cache 
 LOADER = "0.19.5"
 # Mixin writes every class it changed to .mixin.out/, which proves the hooks really applied.
 EXPORT = "-Dmixin.debug.export=true"
-HOOKED = ["net/minecraft/world/entity/Entity", "net/minecraft/world/entity/item/FallingBlockEntity", "net/minecraft/world/entity/item/PrimedTnt"]
+HOOKED = ["net/minecraft/world/entity/Entity", "net/minecraft/server/level/ServerLevel$EntityCallbacks", "net/minecraft/world/entity/item/FallingBlockEntity", "net/minecraft/world/entity/item/PrimedTnt"]
 
 def get(url, dest):
     if not os.path.exists(dest):
