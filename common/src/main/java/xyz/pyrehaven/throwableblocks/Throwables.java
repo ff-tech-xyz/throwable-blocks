@@ -22,7 +22,6 @@ public final class Throwables {
     /** Base throw speed in blocks per tick; a block flies at this divided by its weight. */
     public static final double THROW_SPEED = 1.2;
     private static final double SLIME_BOUNCE = 0.8;
-    private static final double SURFACE_BOUNCE = 0.15;
     private static final List<String> COLOURS = List.of("white", "orange", "magenta", "light_blue", "yellow",
             "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
     /** Blocks that glow while they fly (their own vanilla light level). */
@@ -136,9 +135,12 @@ public final class Throwables {
         return glows ? block.defaultBlockState().getLightEmission() : 0;
     }
 
-    /** How much speed something thrown keeps when it bounces off this block. */
+    /**
+     * How much speed something thrown keeps when it bounces fully off this block: slime's share for
+     * slime, 0 for everything else (those only give the tiny wall bounce, see {@link Settle}).
+     */
     public static double bounce(Block block) {
-        return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : SURFACE_BOUNCE;
+        return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : 0.0;
     }
 
     /** How much speed this block keeps when it bounces off anything (only slime bounces on its own). */

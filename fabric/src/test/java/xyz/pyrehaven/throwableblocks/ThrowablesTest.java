@@ -136,8 +136,9 @@ final class ThrowablesTest {
     @Test
     void slimeBouncesAndHoneySticks() {
         assertEquals(0.8, Throwables.bounce(Blocks.SLIME_BLOCK));
-        assertEquals(0.15, Throwables.bounce(Blocks.STONE));
-        assertEquals(0.15, Throwables.bounce(Blocks.SAND));
+        // Only slime gives a full bounce; everything else is an ordinary hit.
+        assertEquals(0.0, Throwables.bounce(Blocks.STONE));
+        assertEquals(0.0, Throwables.bounce(Blocks.SAND));
         for (Block block : BuiltInRegistries.BLOCK) {
             assertEquals(block == Blocks.HONEY_BLOCK, Throwables.sticky(block), BuiltInRegistries.BLOCK.getKey(block).toString());
         }

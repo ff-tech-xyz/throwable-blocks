@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,13 +82,12 @@ final class JitterTest {
     void onlyRealBouncesGetAKick() {
         RandomSource rng = RandomSource.create(5L);
         // A resting block: gravity's 0.04 a tick, even on slime, is cut to a full stop, so no kick.
-        boolean tiny = Settle.bounceBack(-0.04, 0.95) != 0;
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(tiny, rng));
-        // Heavy blocks never bounce, so never get kicked.
-        boolean heavy = Settle.bounceBack(-0.8, Settle.bounceShare(true, 0.8, 0.0)) != 0;
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(heavy, rng));
-        // A real bounce gets a fresh kick each time, within one pixel.
-        boolean real = Settle.bounceBack(-0.8, 0.15) != 0;
+        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(Settle.axisHit(-0.04, 0.8, false, false).kicks(), rng));
+        // Heavy blocks never full-bounce, so never get kicked.
+        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(
+                Settle.axisHit(-0.8, Settle.bounceShare(true, 0.8, 0.0), true, false).kicks(), rng));
+        // A real slime bounce gets a fresh kick each time, within one pixel.
+        boolean real = Settle.axisHit(-0.8, 0.8, false, false).kicks();
         assertTrue(real);
         Set<Jitter.Flat> kicks = new HashSet<>();
         for (int i = 0; i < 50; i++) {
@@ -96,6 +96,18 @@ final class JitterTest {
             kicks.add(kick);
         }
         assertTrue(kicks.size() > 40, "kicks must be re-rolled every bounce");
+    }
+
+    @Test
+    void wallTapsAndFloorLandingsGetNoKick() {
+        RandomSource rng = RandomSource.create(6L);
+        Settle.AxisHit wall = Settle.axisHit(1.2, 0.0, false, true);
+        assertTrue(wall.wallTap());
+        assertFalse(wall.kicks());
+        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(wall.kicks(), rng));
+        Settle.AxisHit floor = Settle.axisHit(-0.9, 0.0, false, false);
+        assertEquals(0.0, floor.speed());
+        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(floor.kicks(), rng));
     }
 
     @Test
