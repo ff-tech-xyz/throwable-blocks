@@ -25,6 +25,9 @@ import java.util.function.Predicate;
  * that works (light blocks hop, heavy ones slide); if there is none, vanilla places or drops it.
  * After {@link #FLIGHT_LIMIT} ticks it stops trying and vanilla drops it as an item.
  *
+ * <p>Bounces and slides carry a tiny random variation ({@link Jitter}, about 1/16 block) so piles
+ * spread out instead of locking up; a block that has stopped is never pushed again.
+ *
  * <p>Exceptions: heavy blocks never bounce, a thrown slime block bounces off anything, touching a sticky block (honey) places it right there,
  * and blocks set to shatter break on their first landing like a falling stalactite. Damage stays
  * vanilla's: every landing runs vanilla's own falling-block damage. Server side only.
@@ -82,6 +85,7 @@ public final class Settle {
             bounced = y != 0;
         } else if (block.verticalCollision && !block.verticalCollisionBelow && before.y > 0) {
             y = bounceBack(before.y, bounciness(level, block, kind, Direction.UP));
+            bounced = y != 0;
         }
         if (block.horizontalCollision) {
             if (after.x == 0 && before.x != 0) {
@@ -93,10 +97,20 @@ public final class Settle {
                 bounced |= z != 0;
             }
         }
+        // Every real bounce gets a fresh tiny sideways kick, so even a straight drop comes off at an angle.
+        Jitter.Flat kick = Jitter.bounceKick(bounced, block.getRandom());
+        x += kick.x();
+        z += kick.z();
         if (block.onGround() && y <= 0) {
             double grip = grip(level, block, kind.weight());
             x *= grip;
             z *= grip;
+            // A sliding block drifts a little off its line; a stopping one is left to stop.
+            if (Math.sqrt(x * x + z * z) > STOPPED_SPEED) {
+                Jitter.Flat turned = Jitter.rotate(x, z, block.getRandom(), Jitter.MAX_ANGLE);
+                x = turned.x();
+                z = turned.z();
+            }
         }
         block.setDeltaMovement(x, y, z);
         if (bounced) {
