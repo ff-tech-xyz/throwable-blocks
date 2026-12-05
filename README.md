@@ -7,7 +7,7 @@ Right-click the air while holding one of the blocks below, and you throw it. Aim
 - **Falling blocks:** sand, red sand, gravel, suspicious sand and gravel (when they carry no data), all 16 concrete powders, the three anvils, the dragon egg.
 - **TNT:** goes off the moment it touches a block or hits someone (4 s fuse at the latest).
 - **Pointed dripstone:** flies point-down, hurts like a falling stalactite and shatters on landing.
-- **Slime block:** bounces off everything.
+- **Slime block:** bounces off everything, and anything thrown at a slime block bounces off it.
 - **Glowing blocks:** glowstone, sea lantern and the three froglights light up the air (and water) they fly through. The light moves with the block, one light per block, no trail, and it's gone when the block lands.
 
 Nothing else is throwable unless you add it to the config.
@@ -15,7 +15,7 @@ Nothing else is throwable unless you add it to the config.
 ## How it plays
 
 - **Vanilla damage.** Anvils (2 per block fallen) and dripstone (6 per block) hurt exactly as they do when they fall in vanilla; other blocks don't hurt. A block that flies into someone drops right onto them.
-- **Bounce, slide, settle.** Blocks bounce a little off what they hit (a lot off slime), slide along the ground (much further on ice) and stick to honey. Anvils are heavy: short throws, no bounce. A block only places once it has stopped somewhere that holds it, and moves to the nearest spot that does; if there isn't one, it places or drops as an item like a vanilla falling block. Anything still flying after 15 s drops as an item. Blocks bounce and slide with a tiny random variation so piles spread out.
+- **Bounce, slide, settle.** Only slime really bounces: a thrown slime block bounces off anything, and any block bounces off slime (anvils never do). Everything else just taps off a wall (a fifth of its speed back, at most a quarter block, a pixel for anvils) and drops straight down it, and stops dead on the floor, no bounce, no slide. Only ice (and anything as slippery) lets blocks slide; anvils barely, about half a block. Blocks stick to honey. As soon as a block is on the ground somewhere that holds it, it's placed (on ice once it has stopped); if that spot won't hold it, it moves to the nearest one that does, and if there isn't one it places or drops as an item like a vanilla falling block. Anything still flying after 15 s drops as an item. Slime bounces and ice slides have a tiny random variation so piles spread out.
 - **Plays fair with vanilla.** Aim at a block and you place it like normal. Concrete powder still hardens in water, adventure-mode players can't throw, and there's a 0.5 s cooldown between throws.
 
 ## Config
