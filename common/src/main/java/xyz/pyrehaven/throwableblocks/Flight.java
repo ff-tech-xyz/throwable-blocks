@@ -31,8 +31,7 @@ public final class Flight {
             EntityHitResult hit = findHit(level, entity, state);
             if (hit != null) {
                 dropOnTarget(entity);
-                state = state.afterHit();
-                handle.throwableBlocks$setThrown(state);
+                state.markHit();
             }
         }
         if (entity instanceof PrimedTnt tnt && touched(tnt, state)) {

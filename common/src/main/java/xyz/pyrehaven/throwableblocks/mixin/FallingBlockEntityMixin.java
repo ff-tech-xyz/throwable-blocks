@@ -18,33 +18,25 @@ import xyz.pyrehaven.throwableblocks.ThrownEntity;
 import xyz.pyrehaven.throwableblocks.ThrownState;
 
 /**
- * Lets a falling block carry its ThrownState and, for thrown ones only, hands three moments of
+ * For thrown falling blocks only (ThrownState lives in EntityThrownMixin), hands three moments of
  * vanilla's tick to Throwable Blocks: before it moves (Flight: hitting someone), right after it
  * moves (Settle: bounce, slide, honey), and vanilla's "has it landed?" check (Settle: only once it
  * has stopped somewhere it can be placed). Normal falling blocks are untouched.
  */
 @Mixin(FallingBlockEntity.class)
-abstract class FallingBlockEntityMixin implements ThrownEntity {
+abstract class FallingBlockEntityMixin {
     @Shadow
     private boolean cancelDrop;
 
     @Unique
-    private ThrownState throwableBlocks$state;
-
-    @Override
-    public ThrownState throwableBlocks$thrown() {
-        return throwableBlocks$state;
-    }
-
-    @Override
-    public void throwableBlocks$setThrown(ThrownState state) {
-        throwableBlocks$state = state;
+    private ThrownState throwableBlocks$state() {
+        return ((ThrownEntity) this).throwableBlocks$thrown();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void throwableBlocks$beforeTick(CallbackInfo info) {
-        if (throwableBlocks$state != null) {
-            Flight.beforeTick((Entity) (Object) this, this);
+        if (throwableBlocks$state() != null) {
+            Flight.beforeTick((Entity) (Object) this, (ThrownEntity) this);
         }
     }
 
@@ -52,7 +44,7 @@ abstract class FallingBlockEntityMixin implements ThrownEntity {
             target = "Lnet/minecraft/world/entity/item/FallingBlockEntity;move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V"))
     private void throwableBlocks$afterMove(FallingBlockEntity self, MoverType type, Vec3 motion, Operation<Void> move) {
         move.call(self, type, motion);
-        if (throwableBlocks$state != null) {
+        if (throwableBlocks$state() != null) {
             Settle.afterMove(self, motion);
         }
     }
@@ -61,6 +53,6 @@ abstract class FallingBlockEntityMixin implements ThrownEntity {
             target = "Lnet/minecraft/world/entity/item/FallingBlockEntity;onGround()Z"))
     private boolean throwableBlocks$landed(FallingBlockEntity self, Operation<Boolean> onGround) {
         boolean vanilla = onGround.call(self);
-        return throwableBlocks$state == null ? vanilla : Settle.readyToLand(self, vanilla, cancelDrop);
+        return throwableBlocks$state() == null ? vanilla : Settle.readyToLand(self, vanilla, cancelDrop);
     }
 }

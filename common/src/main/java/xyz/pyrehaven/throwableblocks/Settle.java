@@ -144,14 +144,15 @@ public final class Settle {
 
     /** The same checks vanilla makes before placing a landed falling block. */
     static boolean canPlace(ServerLevel level, BlockState state, BlockPos pos) {
-        BlockState current = level.getBlockState(pos);
-        if (current.is(Blocks.MOVING_PISTON)) {
-            return false;
-        }
-        boolean mayReplace = current.canBeReplaced(
-                new DirectionalPlaceContext(level, pos, Direction.DOWN, ItemStack.EMPTY, Direction.UP));
         boolean wouldKeepFalling = FallingBlock.isFree(level.getBlockState(pos.below()));
-        return mayReplace && !wouldKeepFalling && state.canSurvive(level, pos);
+        return canReplace(level, pos) && !wouldKeepFalling && state.canSurvive(level, pos);
+    }
+
+    /** Whether a landing block may take this cell (vanilla's replaceable check, never a moving piston). */
+    private static boolean canReplace(ServerLevel level, BlockPos pos) {
+        BlockState current = level.getBlockState(pos);
+        return !current.is(Blocks.MOVING_PISTON) && current.canBeReplaced(
+                new DirectionalPlaceContext(level, pos, Direction.DOWN, ItemStack.EMPTY, Direction.UP));
     }
 
     /**
@@ -215,9 +216,7 @@ public final class Settle {
         BlockPos pos = block.blockPosition();
         BlockState current = level.getBlockState(pos);
         BlockState state = block.getBlockState();
-        boolean mayReplace = current.canBeReplaced(
-                new DirectionalPlaceContext(level, pos, Direction.DOWN, ItemStack.EMPTY, Direction.UP));
-        if (!mayReplace || current.is(Blocks.MOVING_PISTON) || !level.setBlockAndUpdate(pos, state)) {
+        if (!canReplace(level, pos) || !level.setBlockAndUpdate(pos, state)) {
             return false;
         }
         block.discard();
