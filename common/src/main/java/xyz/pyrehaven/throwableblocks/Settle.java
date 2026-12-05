@@ -3,6 +3,7 @@ package xyz.pyrehaven.throwableblocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
@@ -14,6 +15,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -250,7 +253,7 @@ public final class Settle {
      * Light blocks hop (and can hop up a step); heavy blocks slide along the ground (or off an edge).
      */
     private static boolean moveTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here, boolean heavy) {
-        BlockPos target = nearestPlaceable(level, block.getBlockState(), here, heavy);
+        BlockPos target = nearestPlaceable(level, block.getBlockState(), here, heavy, block.getRandom());
         if (target == null) {
             return false;
         }
@@ -260,13 +263,17 @@ public final class Settle {
         double up = heavy ? 0.0 : target.getY() > here.getY() ? 0.45 : 0.32;
         double distance = direction.length();
         Vec3 sideways = distance < 1.0E-4 ? Vec3.ZERO : direction.scale(Math.clamp(distance * 0.12, 0.1, 0.3) / distance);
-        block.setDeltaMovement(sideways.x, up, sideways.z);
+        // Aim a touch off the line, like a slide, so stuck blocks don't all retrace the same path.
+        Jitter.Flat push = Jitter.rotate(sideways.x, sideways.z, block.getRandom(), Jitter.MAX_ANGLE);
+        block.setDeltaMovement(push.x(), up, push.z());
         tellPlayers(block);
         return true;
     }
 
-    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean heavy) {
-        BlockPos best = null;
+    /** The nearest cell that would hold the block; ties are picked at random so piles spread out. */
+    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean heavy,
+                                             RandomSource rng) {
+        List<BlockPos> best = new ArrayList<>();
         double bestDistance = Double.MAX_VALUE;
         // A heavy block can't climb, so it only looks level with itself or one step down.
         for (int dy : heavy ? new int[] {0, -1} : new int[] {0, 1, -1}) {
@@ -277,14 +284,18 @@ public final class Settle {
                     }
                     BlockPos candidate = here.offset(dx, dy, dz);
                     double distance = dx * dx + dz * dz + Math.abs(dy) * 0.5;
-                    if (distance < bestDistance && canPlace(level, state, candidate)) {
-                        best = candidate;
+                    if (distance > bestDistance || !canPlace(level, state, candidate)) {
+                        continue;
+                    }
+                    if (distance < bestDistance) {
+                        best.clear();
                         bestDistance = distance;
                     }
+                    best.add(candidate);
                 }
             }
         }
-        return best;
+        return Jitter.pick(best, rng);
     }
 
     private static boolean touching(ServerLevel level, FallingBlockEntity block, Predicate<BlockState> test) {

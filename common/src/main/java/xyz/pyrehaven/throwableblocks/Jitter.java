@@ -2,6 +2,8 @@ package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.util.RandomSource;
 
+import java.util.List;
+
 /**
  * A tiny random variation for bounces and slides, so thrown blocks change direction a little each
  * time and piles spread out instead of locking up. About one pixel (1/16 block). Pure maths: the
@@ -45,6 +47,11 @@ final class Jitter {
         double cos = Math.cos(angle);
         double sin = Math.sin(angle);
         return new Flat(x * cos - z * sin, x * sin + z * cos);
+    }
+
+    /** One of the equally good choices, picked at random; null if there are none. */
+    static <T> T pick(List<T> tied, RandomSource rng) {
+        return tied.isEmpty() ? null : tied.get(rng.nextInt(tied.size()));
     }
 
     private static double spread(RandomSource rng, double amount) {

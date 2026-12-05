@@ -4,9 +4,11 @@ import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -94,5 +96,31 @@ final class JitterTest {
             kicks.add(kick);
         }
         assertTrue(kicks.size() > 40, "kicks must be re-rolled every bounce");
+    }
+
+    @Test
+    void pickChoosesEveryTiedSpotSometimes() {
+        RandomSource rng = RandomSource.create(11L);
+        List<String> tied = List.of("north", "east", "south");
+        Set<String> chosen = new HashSet<>();
+        for (int i = 0; i < 300; i++) {
+            String spot = Jitter.pick(tied, rng);
+            assertTrue(tied.contains(spot));
+            chosen.add(spot);
+        }
+        assertEquals(Set.copyOf(tied), chosen);
+    }
+
+    @Test
+    void pickWithOneSpotAlwaysTakesIt() {
+        RandomSource rng = RandomSource.create(12L);
+        for (int i = 0; i < 50; i++) {
+            assertEquals("only", Jitter.pick(List.of("only"), rng));
+        }
+    }
+
+    @Test
+    void pickWithNoSpotGivesNull() {
+        assertNull(Jitter.pick(List.of(), RandomSource.create(13L)));
     }
 }
