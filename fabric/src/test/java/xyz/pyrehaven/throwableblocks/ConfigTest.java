@@ -1,0 +1,143 @@
+package xyz.pyrehaven.throwableblocks;
+
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class ConfigTest {
+    private static final List<String> EXPECTED = List.of("sand", "red_sand", "gravel", "suspicious_sand",
+            "suspicious_gravel", "white_concrete_powder", "orange_concrete_powder", "magenta_concrete_powder",
+            "light_blue_concrete_powder", "yellow_concrete_powder", "lime_concrete_powder", "pink_concrete_powder",
+            "gray_concrete_powder", "light_gray_concrete_powder", "cyan_concrete_powder", "purple_concrete_powder",
+            "blue_concrete_powder", "brown_concrete_powder", "green_concrete_powder", "red_concrete_powder",
+            "black_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt",
+            "pointed_dripstone", "slime_block", "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
+            "pearlescent_froglight");
+
+    @BeforeAll
+    static void bootstrapMinecraft() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @AfterEach
+    void resetToDefaults() {
+        Config.use(Config.defaults());
+    }
+
+    @Test
+    void defaultsAreTheThirtyThreeBlocksAndRoundTrip() {
+        Config defaults = Config.defaults();
+        assertFalse(defaults.sneakToThrow());
+        assertEquals(EXPECTED.stream().map(id -> "minecraft:" + id).toList(), defaults.throwableBlocks());
+        assertEquals(defaults, Config.parse(defaults.toJson()));
+        String json = defaults.toJson();
+        assertTrue(json.contains("\"sneakToThrow\": false"), json);
+        assertTrue(json.contains("\n    \"minecraft:sand\",\n    \"minecraft:red_sand\",\n"), json);
+    }
+
+    @Test
+    void missingKeysTakeTheirDefaults() {
+        assertEquals(Config.defaults(), Config.parse("{}"));
+        assertEquals(new Config(true, Config.defaults().throwableBlocks()), Config.parse("{\"sneakToThrow\": true}"));
+        assertEquals(new Config(false, List.of("minecraft:sand")),
+                Config.parse("{\"throwableBlocks\": [\"minecraft:sand\"]}"));
+    }
+
+    @Test
+    void sneakToThrowIsRead() {
+        assertTrue(Config.parse("{\"sneakToThrow\": true, \"throwableBlocks\": []}").sneakToThrow());
+        assertFalse(Config.parse("{\"sneakToThrow\": false, \"throwableBlocks\": []}").sneakToThrow());
+    }
+
+    @Test
+    void removingAnEntryMakesThatBlockUnthrowable() {
+        List<String> ids = new ArrayList<>(Config.defaults().throwableBlocks());
+        ids.remove("minecraft:sand");
+        Config config = Config.parse(new Config(false, ids).toJson());
+        assertEquals(32, config.throwableBlocks().size());
+        Config.use(config);
+        assertNull(Throwables.throwable(Blocks.SAND));
+        assertNotNull(Throwables.throwable(Blocks.RED_SAND));
+    }
+
+    @Test
+    void anEmptyListMeansNothingIsThrowable() {
+        Config config = Config.parse("{\"throwableBlocks\": []}");
+        assertEquals(List.of(), config.throwableBlocks());
+        Config.use(config);
+        assertNull(Throwables.throwable(Blocks.SAND));
+        assertNull(Throwables.throwable(Blocks.ANVIL));
+        assertEquals(0, Throwables.lightLevel(Blocks.GLOWSTONE));
+    }
+
+    @Test
+    void invalidJsonOrWrongTypesFail() {
+        for (String json : List.of("", "not json", "{", "[]", "\"text\"", "{\"sneakToThrow\": \"yes\"}",
+                "{\"sneakToThrow\": 1}", "{\"sneakToThrow\": null}", "{\"throwableBlocks\": \"minecraft:sand\"}",
+                "{\"throwableBlocks\": [1]}", "{\"throwableBlocks\": [[\"minecraft:sand\"]]}",
+                "{\"throwableBlocks\": [null]}")) {
+            assertThrows(IllegalArgumentException.class, () -> Config.parse(json), json);
+        }
+    }
+
+    @Test
+    void loadWritesTheDefaultsWhenTheFileIsMissing(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("config").resolve(Config.FILE);
+        assertEquals(Config.defaults(), Config.load(file));
+        assertTrue(Files.exists(file));
+        assertEquals(Config.defaults().toJson(), Files.readString(file, StandardCharsets.UTF_8));
+        assertEquals(Config.defaults(), Config.load(file));
+    }
+
+    @Test
+    void loadReadsTheFile(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(Config.FILE);
+        Files.writeString(file, "{\"sneakToThrow\": true, \"throwableBlocks\": [\"minecraft:stone\"]}");
+        assertEquals(new Config(true, List.of("minecraft:stone")), Config.load(file));
+    }
+
+    @Test
+    void aBrokenFileFallsBackToTheDefaultsAndIsLeftAlone(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(Config.FILE);
+        for (String broken : List.of("{\"sneakToThrow\": tru", "{\"throwableBlocks\": [3]}")) {
+            Files.writeString(file, broken);
+            assertEquals(Config.defaults(), Config.load(file));
+            assertEquals(broken, Files.readString(file));
+        }
+    }
+
+    @Test
+    void unknownIdsAreSkippedAndTheRestStillWork() {
+        Config.use(Config.parse("{\"throwableBlocks\": [\"minecraft:no_such_block\", \"not a valid id!\","
+                + " \"othermod:thing\", \"minecraft:sand\", \"minecraft:sand\", \"minecraft:anvil\"]}"));
+        assertNotNull(Throwables.throwable(Blocks.SAND));
+        assertEquals(Throwables.Weight.HEAVY, Throwables.throwable(Blocks.ANVIL).weight());
+        assertNull(Throwables.throwable(Blocks.GRAVEL));
+    }
+
+    @Test
+    void currentIsTheConfigInUse() {
+        Config config = new Config(true, List.of("minecraft:sand"));
+        Config.use(config);
+        assertEquals(config, Config.current());
+    }
+}

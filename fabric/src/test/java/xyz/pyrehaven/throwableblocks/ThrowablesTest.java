@@ -10,9 +10,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ThrowablesTest {
-    /** Falling blocks deliberately left out of the list. */
+    /** Falling blocks deliberately left out of the defaults. */
     private static final Set<String> EXCLUDED_FALLABLE = Set.of("minecraft:sulfur_spike");
     private static final List<String> EXPECTED = List.of("sand", "red_sand", "gravel", "suspicious_sand",
             "suspicious_gravel", "white_concrete_powder", "orange_concrete_powder", "magenta_concrete_powder",
@@ -43,8 +45,15 @@ final class ThrowablesTest {
         Bootstrap.bootStrap();
     }
 
+    /** The config is global state: every test starts and ends with the default one. */
+    @AfterEach
+    void resetToDefaults() {
+        Config.use(Config.defaults());
+    }
+
     @Test
-    void exactlyTheThirtyThreeBlocksAreThrowable() {
+    void withTheDefaultConfigExactlyTheThirtyThreeBlocksAreThrowable() {
+        Config.use(Config.defaults());
         assertEquals(33, EXPECTED.size());
         Set<String> throwable = new HashSet<>();
         for (Block block : BuiltInRegistries.BLOCK) {
@@ -63,12 +72,13 @@ final class ThrowablesTest {
     }
 
     @Test
-    void everyVanillaFallingBlockIsListedOrDeliberatelyExcluded() {
+    void everyVanillaFallingBlockIsADefaultOrDeliberatelyExcluded() {
+        Set<String> defaults = Throwables.defaultKinds().keySet();
         for (Block block : BuiltInRegistries.BLOCK) {
             Identifier id = BuiltInRegistries.BLOCK.getKey(block);
             if (id.getNamespace().equals("minecraft") && block instanceof Fallable) {
-                assertTrue(Throwables.throwable(block) != null || EXCLUDED_FALLABLE.contains(id.toString()),
-                        id + " is a falling block but neither throwable nor excluded");
+                assertTrue(defaults.contains(id.getPath()) || EXCLUDED_FALLABLE.contains(id.toString()),
+                        id + " is a falling block but neither a default nor excluded");
             }
         }
     }
@@ -143,6 +153,78 @@ final class ThrowablesTest {
             }
         }
         assertEquals(Blocks.SAND.defaultBlockState(), Thrower.fallingState(Blocks.SAND));
+    }
+
+    @Test
+    void anAddedBlockFliesLikeSand() {
+        use(with("minecraft:stone"));
+        Throwables.Kind stone = kind("stone");
+        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), stone);
+        assertEquals(0.0, stone.damagePerBlock());
+        assertEquals(0, stone.maxDamage());
+        assertFalse(stone.shatters());
+        assertEquals(0, Throwables.lightLevel(Blocks.STONE));
+    }
+
+    @Test
+    void anAddedBlockThatEmitsLightGivesNoLightInFlight() {
+        for (String name : List.of("lantern", "shroomlight", "jack_o_lantern")) {
+            Block block = block(name);
+            assertTrue(block.defaultBlockState().getLightEmission() > 0, name);
+            use(with("minecraft:" + name));
+            assertNotNull(Throwables.throwable(block), name);
+            assertEquals(0, Throwables.lightLevel(block), name);
+        }
+    }
+
+    @Test
+    void removedDefaultsAreNoLongerThrowable() {
+        use(without("minecraft:sand"));
+        assertNull(Throwables.throwable(Blocks.SAND));
+        assertNotNull(Throwables.throwable(Blocks.RED_SAND));
+
+        use(without("minecraft:tnt"));
+        assertNull(Throwables.throwable(Blocks.TNT));
+
+        use(without("minecraft:glowstone"));
+        assertNull(Throwables.throwable(Blocks.GLOWSTONE));
+        assertEquals(0, Throwables.lightLevel(Blocks.GLOWSTONE));
+        assertEquals(15, Throwables.lightLevel(Blocks.SEA_LANTERN));
+    }
+
+    @Test
+    void defaultsKeepTheirKindsWhenOtherBlocksAreAdded() {
+        use(with("minecraft:stone"));
+        assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false), kind("anvil"));
+        assertEquals(new Throwables.Kind(Throwables.Weight.NORMAL, 6.0, 40, true), kind("pointed_dripstone"));
+        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kind("slime_block"));
+        assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), kind("tnt"));
+        assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE));
+        assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
+    }
+
+    @Test
+    void surfaceRulesDontDependOnTheList() {
+        use(new Config(false, List.of()));
+        assertEquals(0.8, Throwables.bounce(Blocks.SLIME_BLOCK));
+        assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
+        assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
+    }
+
+    private static void use(Config config) {
+        Config.use(config);
+    }
+
+    private static Config with(String id) {
+        List<String> ids = new ArrayList<>(Config.defaults().throwableBlocks());
+        ids.add(id);
+        return new Config(false, ids);
+    }
+
+    private static Config without(String id) {
+        List<String> ids = new ArrayList<>(Config.defaults().throwableBlocks());
+        assertTrue(ids.remove(id), id);
+        return new Config(false, ids);
     }
 
     private static Block block(String name) {

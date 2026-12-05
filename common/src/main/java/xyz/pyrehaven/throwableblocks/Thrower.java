@@ -37,9 +37,9 @@ public final class Thrower {
 
     private Thrower() {}
 
-    /** Sneak + right-click the air throws; a plain right-click always uses the item like vanilla. */
+    /** Sneak + right-click the air throws; a plain right-click always uses the item like vanilla. Nothing before the config has loaded. */
     public static InteractionResult tryThrow(ServerPlayer player, InteractionHand hand) {
-        if (!player.isShiftKeyDown()) {
+        if (Config.current() == null || !player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
         ItemStack stack = player.getItemInHand(hand);

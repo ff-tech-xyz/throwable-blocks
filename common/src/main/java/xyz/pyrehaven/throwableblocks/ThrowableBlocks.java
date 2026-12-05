@@ -7,12 +7,14 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.chunk.ChunkAccess;
 
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 
 /**
  * Start-up and wiring. Loader-free: the Fabric and NeoForge start-up classes implement
- * {@link Registrar} and forward their events to the {@code on...} hooks here. No config, no commands.
+ * {@link Registrar} and forward their events to the {@code on...} hooks here. One config file, read
+ * when the server has started; no commands.
  */
 public final class ThrowableBlocks {
     private ThrowableBlocks() {}
@@ -26,11 +28,17 @@ public final class ThrowableBlocks {
 
         /** Before the worlds are saved on shutdown. */
         void registerServerStopping(Runnable onStopping);
+
+        /** Once the server is up: every mod's blocks are registered by then. */
+        void registerServerStarted(Runnable onStarted);
     }
 
-    public static void start(Registrar registrar) {
+    /** Hooks everything up; the config in {@code configDir} is read when the server has started. */
+    public static void start(Path configDir, Registrar registrar) {
         Objects.requireNonNull(registrar, "registrar");
+        Path configFile = configDir.resolve(Config.FILE);
         registrar.registerUseItem();
+        registrar.registerServerStarted(() -> Config.use(Config.load(configFile)));
         registrar.registerChunkUnload(ThrowLight::releaseChunk);
         registrar.registerServerStopping(ThrowLight::releaseAll);
     }

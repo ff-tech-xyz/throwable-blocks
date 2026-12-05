@@ -9,13 +9,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * The fixed list of throwable blocks, their weight class and damage, and the surface rules
- * (slime bounces, honey sticks). No config. Blocks are looked up by id on first use, because
- * registries aren't filled yet when this class loads on every loader, and some ids (the concrete
- * powders) aren't separate {@code Blocks} fields on every supported version.
+ * Which blocks can be thrown, their weight class and damage, and the surface rules (slime bounces,
+ * honey sticks). The 33 built-in blocks and how each flies are {@link #defaultKinds()}; the blocks
+ * actually throwable are the config's list, where any other block flies like sand. Blocks are
+ * looked up by id, never at class-load, because registries aren't filled yet when this class
+ * loads on every loader, and some ids (the concrete powders) aren't separate {@code Blocks}
+ * fields on every supported version. Until the config loads, the defaults are used.
  */
 public final class Throwables {
     /** Base throw speed in blocks per tick; a block flies at this divided by its weight. */
@@ -25,7 +26,7 @@ public final class Throwables {
     private static final List<String> COLOURS = List.of("white", "orange", "magenta", "light_blue", "yellow",
             "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
     /** Blocks that glow while they fly (their own vanilla light level). */
-    static final Set<String> GLOWING = Set.of("glowstone", "sea_lantern",
+    static final List<String> GLOWING = List.of("glowstone", "sea_lantern",
             "ochre_froglight", "verdant_froglight", "pearlescent_froglight");
 
     public enum Weight {
@@ -61,8 +62,8 @@ public final class Throwables {
 
     private Throwables() {}
 
-    /** The ids (without "minecraft:") of every throwable block and how each flies. */
-    static Map<String, Kind> ids() {
+    /** The ids (without "minecraft:") of the built-in throwable blocks and how each flies, in config order. */
+    static Map<String, Kind> defaultKinds() {
         Map<String, Kind> ids = new java.util.LinkedHashMap<>();
         ids.put("sand", Kind.plain(Weight.LIGHT));
         ids.put("red_sand", Kind.plain(Weight.LIGHT));
@@ -89,16 +90,33 @@ public final class Throwables {
     private static Map<Block, Kind> table() {
         Map<Block, Kind> current = table;
         if (current == null) {
-            Map<Block, Kind> built = new IdentityHashMap<>();
-            ids().forEach((id, kind) -> {
-                Identifier key = Identifier.withDefaultNamespace(id);
-                if (BuiltInRegistries.BLOCK.containsKey(key)) {
-                    built.put(BuiltInRegistries.BLOCK.getValue(key), kind);
-                }
-            });
-            table = current = built;
+            table = current = build(Config.defaults().throwableBlocks());
         }
         return current;
+    }
+
+    /** Replaces the throwable blocks with this list of ids (from the config). */
+    static void rebuild(List<String> ids) {
+        table = build(ids);
+    }
+
+    /**
+     * A built-in id keeps its own kind; any other block flies like sand. Ids that don't parse or
+     * name no block are logged once and skipped.
+     */
+    private static Map<Block, Kind> build(List<String> ids) {
+        Map<String, Kind> defaults = defaultKinds();
+        Map<Block, Kind> built = new IdentityHashMap<>();
+        for (String id : ids) {
+            Identifier key = Identifier.tryParse(id);
+            if (key == null || !BuiltInRegistries.BLOCK.containsKey(key)) {
+                Config.LOGGER.warn("Unknown block id in {}: \"{}\", skipped", Config.FILE, id);
+                continue;
+            }
+            Kind kind = key.getNamespace().equals("minecraft") ? defaults.get(key.getPath()) : null;
+            built.put(BuiltInRegistries.BLOCK.getValue(key), kind != null ? kind : Kind.plain(Weight.LIGHT));
+        }
+        return built;
     }
 
     /** How this block flies, or null if it can't be thrown. */
@@ -107,10 +125,14 @@ public final class Throwables {
         return table().get(block);
     }
 
-    /** Light the block gives off while flying: its own vanilla light level for the glowing ones, else 0. */
+    /**
+     * Light the block gives off while flying: its own vanilla light level for the five built-in
+     * glowing blocks while they are throwable, else 0 (also for added blocks that emit light).
+     */
     public static int lightLevel(Block block) {
-        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
-        boolean glows = GLOWING.contains(path) && table().containsKey(block);
+        Identifier id = BuiltInRegistries.BLOCK.getKey(block);
+        boolean glows = id.getNamespace().equals("minecraft") && GLOWING.contains(id.getPath())
+                && table().containsKey(block);
         return glows ? block.defaultBlockState().getLightEmission() : 0;
     }
 
