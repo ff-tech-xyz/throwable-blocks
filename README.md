@@ -15,7 +15,7 @@ Nothing else is throwable unless you add it to the config.
 ## How it plays
 
 - **Vanilla damage.** Anvils (2 per block fallen) and dripstone (6 per block) hurt exactly as they do when they fall in vanilla; other blocks don't hurt. A block that flies into someone drops right onto them.
-- **Bounce, slide, settle.** Blocks bounce a little off what they hit (a lot off slime), slide along the ground (much further on ice) and stick to honey. Anvils are heavy: short throws, no bounce. A block only places once it has stopped somewhere that holds it, and moves to the nearest spot that does; if there isn't one, it places or drops as an item like a vanilla falling block. Anything still flying after 15 s drops as an item.
+- **Bounce, slide, settle.** Blocks bounce a little off what they hit (a lot off slime), slide along the ground (much further on ice) and stick to honey. Anvils are heavy: short throws, no bounce. A block only places once it has stopped somewhere that holds it, and moves to the nearest spot that does; if there isn't one, it places or drops as an item like a vanilla falling block. Anything still flying after 15 s drops as an item. Blocks bounce and slide with a tiny random variation so piles spread out.
 - **Plays fair with vanilla.** Aim at a block and you place it like normal. Concrete powder still hardens in water, adventure-mode players can't throw, and there's a 0.5 s cooldown between throws.
 
 ## Config

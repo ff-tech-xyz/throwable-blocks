@@ -9,6 +9,7 @@ First release. A fresh build: none of the old, never-released Throwable Blocks c
 - Thrown TNT explodes on impact. Anvils and dripstone do vanilla falling-block damage; dripstone flies point-down and shatters.
 - Slime bounces (off everything when thrown, and things thrown at it bounce too); honey sticks; blocks slide further on ice; anvils never bounce.
 - Thrown blocks that can't land give up after 15 s and drop as an item.
+- Bounces and slides have a tiny random variation (about 1/16 block), and a stuck block picks at random between equally near spots, so piles spread out instead of locking up.
 - Small config, `config/throwable-blocks.json`, read at server start: `sneakToThrow` (off by default; on means only sneak + right-click throws) and `throwableBlocks`, the list of throwable blocks. Remove entries to turn them off; any other block, modded ones too, can be added and flies like sand. Unknown ids are skipped with a warning; a broken file is left alone and the defaults are used.
 - No commands. Vanilla clients need nothing installed.
 - One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3.

@@ -20,9 +20,12 @@ Nothing is thrown before the config has loaded.
 1. Right-click the air (with sneaking, if `sneakToThrow` is on) holding a block from the config list.
 2. `Thrower` checks it, spawns a vanilla falling block (or primed TNT) in front of the eyes, launches it.
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse.
-4. After vanilla moves it, `Settle` bounces, slides and sticks to honey.
+4. After vanilla moves it, `Settle` bounces, slides and sticks to honey. `Jitter` adds a tiny
+   random variation (1/16 block, the block's own random): a fresh sideways kick on every real
+   bounce and a small turn each tick while sliding, never on a block that has stopped.
 5. At vanilla's "has it landed?" check, `Settle` only says yes once it has stopped somewhere
-   placeable; otherwise it nudges it to the nearest spot, or hands it to vanilla. 15 s limit.
+   placeable; otherwise it nudges it to the nearest spot (picking at random between equally near
+   ones, aimed a touch off the line), or hands it to vanilla. 15 s limit.
 6. Vanilla does the rest: damage, placing, shattering, exploding.
 
 ## Dynamic light
@@ -41,6 +44,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
   Thrower.java           leaves the hand: sneak gate, checks, spawn, launch, sound, cooldown
   Flight.java            hit a mob/player, TNT impact
   Settle.java            bounce, slide, honey, landing, timeout
+  Jitter.java            tiny random kick, turn and tie pick (1/16 block) so piles spread out
   ThrowLight.java        moving light block, caps, cleanup
   ThrownState.java       in-flight state: thrower, hit flag, light level and handle (not saved)
   ThrownEntity.java      interface the Entity mixin adds to carry ThrownState
@@ -52,7 +56,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
     PrimedTntMixin.java             Flight hook for thrown TNT
 common/src/main/resources/throwable-blocks.mixins.json   the mixins, fail-closed
 fabric/src/main/java/.../fabric/ThrowableBlocksFabric.java        Fabric events
-fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, SettleTest, ThrowLightTest
+fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, SettleTest, JitterTest, ThrowLightTest
 neoforge/src/main/java/.../neoforge/ThrowableBlocksNeoForge.java  NeoForge events
 build-logic/   shared Gradle conventions
 tools/         LinkCheck.java (version link check), server-smoke.py (boots real servers per version)
