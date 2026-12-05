@@ -30,6 +30,10 @@ public final class Thrower {
     private static final double[] SPAWN_DISTANCES = {1.0, 0.6};
     /** Height of the falling block / TNT box, used to centre it on the aim line. */
     private static final double HALF_HEIGHT = 0.49;
+    /** Vanilla item cooldown after a throw (0.5 s). */
+    static final int COOLDOWN_TICKS = 10;
+    /** Fallback fuse for thrown TNT that never touches anything (4 s). */
+    static final int TNT_FUSE_TICKS = 80;
 
     private Thrower() {}
 
@@ -39,8 +43,8 @@ public final class Thrower {
             return InteractionResult.PASS;
         }
         Block block = blockItem.getBlock();
-        Config.BlockSettings settings = ThrowableList.throwable(block);
-        if (settings == null || !player.mayBuild() || carriesData(stack)) {
+        Throwables.Kind kind = Throwables.throwable(block);
+        if (kind == null || !player.mayBuild() || carriesData(stack)) {
             return InteractionResult.PASS;
         }
         if (player.getCooldowns().isOnCooldown(stack)) {
@@ -48,25 +52,20 @@ public final class Thrower {
         }
 
         ServerLevel level = player.level();
-        Config config = Config.current();
-        Entity thrown = create(level, player, block, settings, config);
+        Entity thrown = create(level, player, block, kind);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
         }
 
-        Vec3 aim = player.getLookAngle().scale(config.launchSpeed(settings));
+        Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
         ((ThrownEntity) thrown).throwableBlocks$setThrown(new ThrownState(player.getUUID(), false));
         level.addFreshEntity(thrown);
 
         playThrowSound(level, player, thrown);
-        if (config.cooldownTicks() > 0) {
-            player.getCooldowns().addCooldown(stack, config.cooldownTicks());
-        }
-        if (config.consumeItem()) {
-            stack.consume(1, player);
-        }
+        player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
+        stack.consume(1, player);
         return InteractionResult.SUCCESS_SERVER;
     }
 
@@ -76,26 +75,25 @@ public final class Thrower {
     }
 
     private static Entity create(
-            ServerLevel level, ServerPlayer player, Block block, Config.BlockSettings settings, Config config) {
+            ServerLevel level, ServerPlayer player, Block block, Throwables.Kind kind) {
         Vec3 eyes = player.getEyePosition();
         if (block instanceof TntBlock) {
             PrimedTnt tnt = new PrimedTnt(level, eyes.x, eyes.y, eyes.z, player);
-            tnt.setFuse(config.fuseTicks());
+            tnt.setFuse(TNT_FUSE_TICKS);
             return tnt;
         }
         FallingBlockEntity falling = FallingBlockEntityInvoker.throwableBlocks$create(
                 level, eyes.x, eyes.y, eyes.z, fallingState(block));
-        if (settings.damagePerBlock() > 0) {
+        if (kind.damagePerBlock() > 0) {
             // Turns on vanilla's own falling-block damage, the same switch AnvilBlock and
             // stalactites use, so the maths and damage type are exactly vanilla's.
-            falling.setHurtsEntities((float) settings.damagePerBlock(), settings.maxDamage());
+            falling.setHurtsEntities((float) kind.damagePerBlock(), kind.maxDamage());
         }
         return falling;
     }
 
     /**
-     * The block as it flies. Spikes (pointed dripstone, sulfur spikes, or any block with a tip
-     * direction) point down, like a vanilla falling stalactite.
+     * The block as it flies. Spikes (pointed dripstone, or any block with a tip direction) point down, like a vanilla falling stalactite.
      */
     static BlockState fallingState(Block block) {
         BlockState state = block.defaultBlockState();

@@ -35,7 +35,7 @@ public final class Flight {
                 handle.throwableBlocks$setThrown(state);
             }
         }
-        if (entity instanceof PrimedTnt tnt && Config.current().tnt().explodeOnImpact() && touched(tnt, state)) {
+        if (entity instanceof PrimedTnt tnt && touched(tnt, state)) {
             // Fuse 0 makes vanilla's own tick explode it right now, owner and all.
             tnt.setFuse(0);
         }

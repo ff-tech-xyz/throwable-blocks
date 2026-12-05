@@ -86,7 +86,7 @@ def run(loader, mc, mod_jar, port):
     ok = wait_for(r"Done \(\d", 400)
     if ok:
         # The summoned sand and TNT tick through the mixed-in code (it does nothing for unthrown ones).
-        for line in ["throwableblocks reload", "summon minecraft:falling_block 0 -50 0 {BlockState:{Name:\"minecraft:sand\"}}",
+        for line in ["throwableblocks", "summon minecraft:falling_block 0 -50 0 {BlockState:{Name:\"minecraft:sand\"}}",
                      "summon minecraft:tnt 4 -58 4 {fuse:40}", "save-all flush", "stop"]:
             p.stdin.write(line + "\n"); p.stdin.flush(); time.sleep(4)
     try:
@@ -96,8 +96,8 @@ def run(loader, mc, mod_jar, port):
     text = open(path, errors="replace").read()
     checks = {
         "started": bool(re.search(r"Done \(\d", text)),
-        "blocks resolved": bool(re.search(r"\d+ blocks can be thrown", text)),
-        "/throwableblocks reload ran": "Throwable Blocks config reloaded." in text,
+        "no /throwableblocks command": "Unknown or incomplete command" in text,
+        "no config file written": not os.path.exists(os.path.join(d, "config", "throwable-blocks.json")),
         "sand and tnt summoned": text.count("Summoned new") >= 2,
         "clean stop": p.returncode == 0,
         # Skipped lines: netty is NeoForge's own log noise on Linux (kqueue is a macOS library);

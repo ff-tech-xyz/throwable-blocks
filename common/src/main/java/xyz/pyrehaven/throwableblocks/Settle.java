@@ -56,13 +56,13 @@ public final class Settle {
         if (!(block.level() instanceof ServerLevel level) || block.isRemoved()) {
             return;
         }
-        Config.BlockSettings settings = settingsOf(block);
+        Throwables.Kind kind = kindOf(block);
         block.time = Math.min(block.time, HELD_TIME);
-        if (settings.shatters()) {
+        if (kind.shatters()) {
             return;
         }
         boolean touched = block.horizontalCollision || block.verticalCollision;
-        if (touched && touching(level, block, state -> ThrowableList.surface(state.getBlock()).sticky())
+        if (touched && touching(level, block, state -> Throwables.sticky(state.getBlock()))
                 && stick(level, block)) {
             return;
         }
@@ -74,23 +74,23 @@ public final class Settle {
         boolean bounced = false;
 
         if (block.verticalCollisionBelow && before.y < 0) {
-            y = bounceBack(before.y, bounciness(level, block, settings, Direction.DOWN));
+            y = bounceBack(before.y, bounciness(level, block, kind, Direction.DOWN));
             bounced = y != 0;
         } else if (block.verticalCollision && !block.verticalCollisionBelow && before.y > 0) {
-            y = bounceBack(before.y, bounciness(level, block, settings, Direction.UP));
+            y = bounceBack(before.y, bounciness(level, block, kind, Direction.UP));
         }
         if (block.horizontalCollision) {
             if (after.x == 0 && before.x != 0) {
-                x = bounceBack(before.x, bounciness(level, block, settings, side(Direction.Axis.X, before.x)));
+                x = bounceBack(before.x, bounciness(level, block, kind, side(Direction.Axis.X, before.x)));
                 bounced |= x != 0;
             }
             if (after.z == 0 && before.z != 0) {
-                z = bounceBack(before.z, bounciness(level, block, settings, side(Direction.Axis.Z, before.z)));
+                z = bounceBack(before.z, bounciness(level, block, kind, side(Direction.Axis.Z, before.z)));
                 bounced |= z != 0;
             }
         }
         if (block.onGround() && y <= 0) {
-            double grip = grip(level, block, settings);
+            double grip = grip(level, block, kind.weight());
             x *= grip;
             z *= grip;
         }
@@ -108,8 +108,8 @@ public final class Settle {
         if (!vanillaOnGround || !(block.level() instanceof ServerLevel level)) {
             return vanillaOnGround;
         }
-        Config.BlockSettings settings = settingsOf(block);
-        if (settings.shatters() || dropCancelled) {
+        Throwables.Kind kind = kindOf(block);
+        if (kind.shatters() || dropCancelled) {
             // A spike breaks on landing; an anvil that vanilla already wore out disappears. Both vanilla.
             return true;
         }
@@ -121,7 +121,7 @@ public final class Settle {
         if (canPlace(level, block.getBlockState(), here)) {
             return true;
         }
-        moveTowardSpace(level, block, here, settings.heavy());
+        moveTowardSpace(level, block, here, kind.weight().heavy());
         return false;
     }
 
@@ -139,10 +139,10 @@ public final class Settle {
 
     /**
      * Speed kept per tick on the ground: the floor's own slipperiness (ice, blue ice, modded
-     * blocks...) with vanilla's walking grip, made grippier by weight and looser by the block's slide.
+     * blocks...) with vanilla's walking grip, made grippier by weight.
      */
-    static double grip(double floorSlipperiness, Config.BlockSettings settings) {
-        double loss = (1.0 - floorSlipperiness * GROUND_GRIP) * Math.sqrt(settings.weight()) / settings.slide();
+    static double grip(double floorSlipperiness, Throwables.Weight weight) {
+        double loss = (1.0 - floorSlipperiness * GROUND_GRIP) * Math.sqrt(weight.value());
         return Math.clamp(1.0 - loss, 0.0, 0.99);
     }
 
@@ -152,17 +152,17 @@ public final class Settle {
         return Math.abs(back) < SMALLEST_BOUNCE ? 0.0 : back;
     }
 
-    private static double grip(ServerLevel level, FallingBlockEntity block, Config.BlockSettings settings) {
+    private static double grip(ServerLevel level, FallingBlockEntity block, Throwables.Weight weight) {
         Block floor = level.getBlockState(block.getBlockPosBelowThatAffectsMyMovement()).getBlock();
-        return grip(floor.getFriction(), settings);
+        return grip(floor.getFriction(), weight);
     }
 
     /**
      * How much speed a block keeps bouncing off whatever it hit on one side: the bounciest block
      * touching that face (the same maths as slime). Heavy blocks never bounce.
      */
-    private static double bounciness(ServerLevel level, FallingBlockEntity block, Config.BlockSettings settings, Direction side) {
-        if (settings.heavy()) {
+    private static double bounciness(ServerLevel level, FallingBlockEntity block, Throwables.Kind kind, Direction side) {
+        if (kind.weight().heavy()) {
             return 0.0;
         }
         AABB box = block.getBoundingBox();
@@ -178,7 +178,7 @@ public final class Settle {
         for (BlockPos pos : BlockPos.betweenClosed(face)) {
             BlockState state = level.getBlockState(pos);
             if (!state.getCollisionShape(level, pos).isEmpty()) {
-                bounciest = Math.max(bounciest, ThrowableList.surface(state.getBlock()).bouncy());
+                bounciest = Math.max(bounciest, Throwables.bounce(state.getBlock()));
             }
         }
         return bounciest;
@@ -275,8 +275,8 @@ public final class Settle {
         block.push(0.0, 0.0, 0.0);
     }
 
-    private static Config.BlockSettings settingsOf(FallingBlockEntity block) {
-        // Unlisted (removed from the config while in the air, say): finish with the default feel.
-        return ThrowableList.surface(block.getBlockState().getBlock());
+    private static Throwables.Kind kindOf(FallingBlockEntity block) {
+        Throwables.Kind kind = Throwables.throwable(block.getBlockState().getBlock());
+        return kind != null ? kind : Throwables.Kind.plain(Throwables.Weight.LIGHT);
     }
 }
