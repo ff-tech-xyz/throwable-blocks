@@ -67,6 +67,13 @@ def prepare(loader, mc, mod_jar, port):
         "spawn-protection=0\nsync-chunk-writes=false\n")
     return d, cmd, label
 
+def config_ok(path):
+    """The mod writes its default config at server start: plain right-click, glowstone listed."""
+    if not os.path.exists(path):
+        return False
+    text = open(path, errors="replace").read()
+    return '"sneakToThrow": false' in text and "minecraft:glowstone" in text
+
 def run(loader, mc, mod_jar, port):
     d, cmd, label = prepare(loader, mc, mod_jar, port)
     if d is None:
@@ -97,7 +104,7 @@ def run(loader, mc, mod_jar, port):
     checks = {
         "started": bool(re.search(r"Done \(\d", text)),
         "no /throwableblocks command": "Unknown or incomplete command" in text,
-        "no config file written": not os.path.exists(os.path.join(d, "config", "throwable-blocks.json")),
+        "config file written": config_ok(os.path.join(d, "config", "throwable-blocks.json")),
         "sand and tnt summoned": text.count("Summoned new") >= 2,
         "clean stop": p.returncode == 0,
         # Skipped lines: netty is NeoForge's own log noise on Linux (kqueue is a macOS library);

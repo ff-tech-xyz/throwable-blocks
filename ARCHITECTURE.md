@@ -4,10 +4,20 @@ One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3, server-side only. `comm
 gameplay and only uses vanilla Minecraft, compiled once against 26.3. `fabric/` and `neoforge/`
 only wire each loader's events to `common/`. Mixins hook vanilla's falling block, primed TNT and
 `Entity`. The root build merges both loader jars into one, and `tools/LinkCheck.java` proves that
-jar only uses game code present in every supported version. No config, no commands.
+jar only uses game code present in every supported version. One small config file
+(`config/throwable-blocks.json`, read once the server has started), no commands.
+
+## Config
+`Config` reads the file at SERVER_STARTED, when every mod's blocks are registered. A missing file
+is written with the defaults; a broken one is logged and left alone, and the defaults are used.
+`sneakToThrow` (default false) makes throwing need sneaking. `throwableBlocks` is the list of
+throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultKinds()`: a default id keeps
+its own kind, any other block flies like sand; unknown ids are logged and skipped. Slime, honey and
+the glowing blocks' light stay hardcoded (a glowing default only lights while it is in the list).
+Nothing is thrown before the config has loaded.
 
 ## Throw to land
-1. Sneak + right-click the air with one of the 33 blocks in `Throwables`.
+1. Right-click the air (with sneaking, if `sneakToThrow` is on) holding a block from the config list.
 2. `Thrower` checks it, spawns a vanilla falling block (or primed TNT) in front of the eyes, launches it.
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse.
 4. After vanilla moves it, `Settle` bounces, slides and sticks to honey.
@@ -25,9 +35,10 @@ left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per
 ## Tree
 ```text
 common/src/main/java/xyz/pyrehaven/throwableblocks/
-  ThrowableBlocks.java   start-up wiring (Registrar), use-item hook
-  Throwables.java        the 33 blocks, weight classes, surface rules
-  Thrower.java           leaves the hand: checks, spawn, launch, sound, cooldown
+  ThrowableBlocks.java   start-up wiring (Registrar), config load at server start, use-item hook
+  Config.java            config/throwable-blocks.json: sneakToThrow, throwableBlocks; parse, write, load
+  Throwables.java        the 33 default blocks, the table built from the config, weight classes, surface rules
+  Thrower.java           leaves the hand: sneak gate, checks, spawn, launch, sound, cooldown
   Flight.java            hit a mob/player, TNT impact
   Settle.java            bounce, slide, honey, landing, timeout
   ThrowLight.java        moving light block, caps, cleanup
@@ -41,7 +52,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
     PrimedTntMixin.java             Flight hook for thrown TNT
 common/src/main/resources/throwable-blocks.mixins.json   the mixins, fail-closed
 fabric/src/main/java/.../fabric/ThrowableBlocksFabric.java        Fabric events
-fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, SettleTest, ThrowLightTest
+fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, SettleTest, ThrowLightTest
 neoforge/src/main/java/.../neoforge/ThrowableBlocksNeoForge.java  NeoForge events
 build-logic/   shared Gradle conventions
 tools/         LinkCheck.java (version link check), server-smoke.py (boots real servers per version)
