@@ -1,6 +1,6 @@
 # Throwable Blocks
 
-Right-click the air while holding a block, and you throw it: sand, stone, wood, wool, anvils, pointed dripstone, TNT... It's server-side: players join with a normal vanilla client, nothing to install.
+Sneak and right-click the air while holding a block, and you throw it (a plain right-click places or uses it as normal): sand, stone, wood, wool, anvils, pointed dripstone, TNT... It's server-side: players join with a normal vanilla client, nothing to install.
 
 - **Every full block by default.** Every vanilla full-size block plus every falling block (except scaffolding) can be thrown, each with a feel that fits what it's made of. Odd shapes like doors and torches are left out.
 - **Impact TNT.** Thrown TNT goes off the moment it touches a block or hits someone.

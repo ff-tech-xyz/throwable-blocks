@@ -37,7 +37,11 @@ public final class Thrower {
 
     private Thrower() {}
 
+    /** Sneak + right-click the air throws; a plain right-click always uses the item like vanilla. */
     public static InteractionResult tryThrow(ServerPlayer player, InteractionHand hand) {
+        if (!player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
         ItemStack stack = player.getItemInHand(hand);
         if (!(stack.getItem() instanceof BlockItem blockItem)) {
             return InteractionResult.PASS;
