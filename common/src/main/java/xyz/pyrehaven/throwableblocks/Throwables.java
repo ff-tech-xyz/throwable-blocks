@@ -119,6 +119,11 @@ public final class Throwables {
         return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : SURFACE_BOUNCE;
     }
 
+    /** How much speed this block keeps when it bounces off anything (only slime bounces on its own). */
+    public static double ownBounce(Block block) {
+        return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : 0.0;
+    }
+
     /** Touching this places a thrown block right there. */
     public static boolean sticky(Block block) {
         return block == Blocks.HONEY_BLOCK;

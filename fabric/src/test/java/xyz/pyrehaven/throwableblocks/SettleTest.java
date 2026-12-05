@@ -50,6 +50,26 @@ final class SettleTest {
         assertEquals(0.0, Settle.bounceBack(-0.04, 0.95));
     }
 
+    @Test
+    void heavyNeverBouncesAndSlimeBouncesOffStone() {
+        assertEquals(0.0, Settle.bounceShare(true, 0.8, 0.0));
+        assertEquals(0.0, Settle.bounceShare(true, 0.15, 0.8));
+        // A thrown slime block on stone keeps slime's share; sand on slime too; sand on stone the small one.
+        assertEquals(0.8, Settle.bounceShare(false, 0.15, 0.8));
+        assertEquals(0.8, Settle.bounceShare(false, 0.8, 0.0));
+        assertEquals(0.15, Settle.bounceShare(false, 0.15, 0.0));
+    }
+
+    @Test
+    void timeoutStopsHoldingAfterTheFlightLimit() {
+        assertEquals(300, Settle.FLIGHT_LIMIT);
+        assertEquals(100, Settle.heldTime(50, 140));
+        assertEquals(37, Settle.heldTime(37, 37));
+        assertEquals(100, Settle.heldTime(Settle.FLIGHT_LIMIT - 1, 299));
+        assertTrue(Settle.heldTime(Settle.FLIGHT_LIMIT, 100) > 600, "vanilla must drop it");
+        assertTrue(Settle.heldTime(Settle.FLIGHT_LIMIT + 50, 100) > 600);
+    }
+
     /** Total distance covered when the speed is multiplied by grip and air drag every tick. */
     private static double slide(double speed, double grip) {
         double distance = 0;

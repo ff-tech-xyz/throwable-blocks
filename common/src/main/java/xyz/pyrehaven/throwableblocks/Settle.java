@@ -3,7 +3,6 @@ package xyz.pyrehaven.throwableblocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
@@ -22,10 +21,11 @@ import java.util.function.Predicate;
  * the ground, and breaks it if that exact spot won't hold it. A thrown block instead bounces off
  * what it hits (as bouncy as the block it hit, the same maths as slime), slides along the ground
  * (further on slippery blocks), and only lets vanilla place it once it has stopped somewhere it
- * can. If it stops somewhere it can't (a torch, a slab, an edge), it moves toward a spot that works
- * and tries again, for as long as it takes: light blocks hop there, heavy ones slide.
+ * can. If it stops somewhere it can't (a torch, a slab, an edge), it moves toward the nearest spot
+ * that works (light blocks hop, heavy ones slide); if there is none, vanilla places or drops it.
+ * After {@link #FLIGHT_LIMIT} ticks it stops trying and vanilla drops it as an item.
  *
- * <p>Exceptions: heavy blocks never bounce, touching a sticky block (honey) places it right there,
+ * <p>Exceptions: heavy blocks never bounce, a thrown slime block bounces off anything, touching a sticky block (honey) places it right there,
  * and blocks set to shatter break on their first landing like a falling stalactite. Damage stays
  * vanilla's: every landing runs vanilla's own falling-block damage. Server side only.
  */
@@ -45,6 +45,10 @@ public final class Settle {
      * slides and hops it never counts as landed, so its timer is held here instead.
      */
     private static final int HELD_TIME = 100;
+    /** After this many ticks (15 s) a thrown block stops being held and vanilla drops it as an item. */
+    static final int FLIGHT_LIMIT = 300;
+    /** Vanilla drops a falling block once its time passes 600. */
+    private static final int VANILLA_DROP_TIME = 601;
 
     private Settle() {}
 
@@ -57,7 +61,7 @@ public final class Settle {
             return;
         }
         Throwables.Kind kind = kindOf(block);
-        block.time = Math.min(block.time, HELD_TIME);
+        block.time = heldTime(block.tickCount, block.time);
         if (kind.shatters()) {
             return;
         }
@@ -121,8 +125,21 @@ public final class Settle {
         if (canPlace(level, block.getBlockState(), here)) {
             return true;
         }
-        moveTowardSpace(level, block, here, kind.weight().heavy());
-        return false;
+        // No spot nearby: hand it to vanilla, which places it or drops it as an item.
+        return !moveTowardSpace(level, block, here, kind.weight().heavy());
+    }
+
+    /**
+     * The block's in-air timer after this tick: held below vanilla's drop time while it settles,
+     * then pushed past it once the flight limit is reached so vanilla drops it.
+     */
+    static int heldTime(int tickCount, int time) {
+        return tickCount >= FLIGHT_LIMIT ? VANILLA_DROP_TIME : Math.min(time, HELD_TIME);
+    }
+
+    /** Share of speed kept when bouncing: the bouncier of the surface and the block itself; heavy never bounce. */
+    static double bounceShare(boolean heavy, double surface, double own) {
+        return heavy ? 0.0 : Math.max(surface, own);
     }
 
     /** The same checks vanilla makes before placing a landed falling block. */
@@ -159,12 +176,13 @@ public final class Settle {
 
     /**
      * How much speed a block keeps bouncing off whatever it hit on one side: the bounciest block
-     * touching that face (the same maths as slime). Heavy blocks never bounce.
+     * touching that face (the same maths as slime), or the block's own if it is slime. Heavy blocks never bounce.
      */
     private static double bounciness(ServerLevel level, FallingBlockEntity block, Throwables.Kind kind, Direction side) {
         if (kind.weight().heavy()) {
             return 0.0;
         }
+        double own = Throwables.ownBounce(block.getBlockState().getBlock());
         AABB box = block.getBoundingBox();
         AABB face = switch (side) {
             case DOWN -> new AABB(box.minX, box.minY - TOUCH_MARGIN, box.minZ, box.maxX, box.minY, box.maxZ);
@@ -181,7 +199,7 @@ public final class Settle {
                 bounciest = Math.max(bounciest, Throwables.bounce(state.getBlock()));
             }
         }
-        return bounciest;
+        return bounceShare(false, bounciest, own);
     }
 
     private static Direction side(Direction.Axis axis, double speed) {
@@ -210,29 +228,23 @@ public final class Settle {
     }
 
     /**
-     * Moves the block toward the nearest spot that would hold it, or a random way if none is near.
+     * Moves the block toward the nearest spot within reach that would hold it; false if there is none.
      * Light blocks hop (and can hop up a step); heavy blocks slide along the ground (or off an edge).
      */
-    private static void moveTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here, boolean heavy) {
+    private static boolean moveTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here, boolean heavy) {
         BlockPos target = nearestPlaceable(level, block.getBlockState(), here, heavy);
-        Vec3 from = block.position();
-        Vec3 direction;
-        double up = heavy ? 0.0 : 0.32;
-        if (target != null) {
-            Vec3 to = Vec3.atBottomCenterOf(target);
-            direction = new Vec3(to.x - from.x, 0, to.z - from.z);
-            if (!heavy && target.getY() > here.getY()) {
-                up = 0.45;
-            }
-        } else {
-            RandomSource random = level.getRandom();
-            double angle = random.nextDouble() * Math.PI * 2;
-            direction = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+        if (target == null) {
+            return false;
         }
+        Vec3 from = block.position();
+        Vec3 to = Vec3.atBottomCenterOf(target);
+        Vec3 direction = new Vec3(to.x - from.x, 0, to.z - from.z);
+        double up = heavy ? 0.0 : target.getY() > here.getY() ? 0.45 : 0.32;
         double distance = direction.length();
         Vec3 sideways = distance < 1.0E-4 ? Vec3.ZERO : direction.scale(Math.clamp(distance * 0.12, 0.1, 0.3) / distance);
         block.setDeltaMovement(sideways.x, up, sideways.z);
         tellPlayers(block);
+        return true;
     }
 
     private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean heavy) {
