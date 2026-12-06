@@ -26,15 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ThrowablesTest {
-    /** Falling blocks deliberately left out of the defaults. */
-    private static final Set<String> EXCLUDED_FALLABLE = Set.of("minecraft:sulfur_spike");
     private static final List<String> EXPECTED = List.of("sand", "red_sand", "gravel", "suspicious_sand",
             "suspicious_gravel", "white_concrete_powder", "orange_concrete_powder", "magenta_concrete_powder",
             "light_blue_concrete_powder", "yellow_concrete_powder", "lime_concrete_powder", "pink_concrete_powder",
             "gray_concrete_powder", "light_gray_concrete_powder", "cyan_concrete_powder", "purple_concrete_powder",
             "blue_concrete_powder", "brown_concrete_powder", "green_concrete_powder", "red_concrete_powder",
             "black_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt",
-            "pointed_dripstone", "slime_block", "honey_block", "end_rod", "ochre_froglight",
+            "pointed_dripstone", "sulfur_spike", "slime_block", "honey_block", "end_rod", "ochre_froglight",
             "verdant_froglight", "pearlescent_froglight");
     private static final List<String> FROGLIGHTS = List.of("ochre_froglight", "verdant_froglight",
             "pearlescent_froglight");
@@ -52,9 +50,9 @@ final class ThrowablesTest {
     }
 
     @Test
-    void withTheDefaultConfigExactlyTheThirtyThreeBlocksAreThrowable() {
+    void withTheDefaultConfigExactlyTheThirtyFourBlocksAreThrowable() {
         Config.use(Config.defaults());
-        assertEquals(33, EXPECTED.size());
+        assertEquals(34, EXPECTED.size());
         Set<String> throwable = new HashSet<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (Throwables.throwable(block) != null) {
@@ -62,7 +60,7 @@ final class ThrowablesTest {
             }
         }
         assertEquals(new HashSet<>(EXPECTED), throwable);
-        for (String name : List.of("stone", "dirt", "scaffolding", "sulfur_spike", "oak_door",
+        for (String name : List.of("stone", "dirt", "scaffolding", "oak_door",
                 "glass", "white_wool", "light", "water", "glowstone", "sea_lantern")) {
             Identifier id = Identifier.withDefaultNamespace(name);
             if (BuiltInRegistries.BLOCK.containsKey(id)) {
@@ -72,15 +70,24 @@ final class ThrowablesTest {
     }
 
     @Test
-    void everyVanillaFallingBlockIsADefaultOrDeliberatelyExcluded() {
+    void everyVanillaFallingBlockIsADefault() {
         Set<String> defaults = Throwables.defaultKinds().keySet();
         for (Block block : BuiltInRegistries.BLOCK) {
             Identifier id = BuiltInRegistries.BLOCK.getKey(block);
             if (id.getNamespace().equals("minecraft") && block instanceof Fallable) {
-                assertTrue(defaults.contains(id.getPath()) || EXCLUDED_FALLABLE.contains(id.toString()),
-                        id + " is a falling block but neither a default nor excluded");
+                assertTrue(defaults.contains(id.getPath()), id + " is a falling block but not a default");
             }
         }
+    }
+
+    @Test
+    void unknownDefaultsAreSkippedQuietlyButUnknownUserIdsWarn() {
+        // Sulfur spike is only in 26.2 on; on 26.1 its id names no block and is skipped without a warning.
+        assertFalse(Throwables.warnUnknown("minecraft:sulfur_spike"));
+        assertFalse(Throwables.warnUnknown("minecraft:sand"));
+        assertTrue(Throwables.warnUnknown("minecraft:no_such_block"));
+        assertTrue(Throwables.warnUnknown("othermod:thing"));
+        assertTrue(Throwables.warnUnknown("not a valid id!"));
     }
 
     @Test

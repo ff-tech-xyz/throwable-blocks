@@ -59,11 +59,10 @@ final class OrientTest {
         }
     }
 
-    /** Pointed dripstone, and the sulfur spike where the version has it (26.2 on); found by id. */
+    /** Pointed dripstone and the sulfur spike (26.2 on, so looked up by id). */
     private static List<BlockState> spikes() {
         return java.util.stream.Stream.of("pointed_dripstone", "sulfur_spike")
                 .map(net.minecraft.resources.Identifier::withDefaultNamespace)
-                .filter(BuiltInRegistries.BLOCK::containsKey)
                 .map(id -> BuiltInRegistries.BLOCK.getValue(id).defaultBlockState())
                 .toList();
     }

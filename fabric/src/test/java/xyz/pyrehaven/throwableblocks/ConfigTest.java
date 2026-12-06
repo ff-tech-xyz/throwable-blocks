@@ -29,7 +29,7 @@ final class ConfigTest {
             "gray_concrete_powder", "light_gray_concrete_powder", "cyan_concrete_powder", "purple_concrete_powder",
             "blue_concrete_powder", "brown_concrete_powder", "green_concrete_powder", "red_concrete_powder",
             "black_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt",
-            "pointed_dripstone", "slime_block", "honey_block", "end_rod", "ochre_froglight",
+            "pointed_dripstone", "sulfur_spike", "slime_block", "honey_block", "end_rod", "ochre_froglight",
             "verdant_froglight", "pearlescent_froglight");
 
     @BeforeAll
@@ -44,11 +44,11 @@ final class ConfigTest {
     }
 
     @Test
-    void defaultsAreTheThirtyThreeBlocksAndRoundTrip() {
+    void defaultsAreTheThirtyFourBlocksAndRoundTrip() {
         Config defaults = Config.defaults();
         assertFalse(defaults.sneakToThrow());
         assertEquals(EXPECTED.stream().map(id -> "minecraft:" + id).toList(), defaults.throwableBlocks());
-        assertEquals(33, defaults.throwableBlocks().size());
+        assertEquals(34, defaults.throwableBlocks().size());
         assertTrue(defaults.throwableBlocks().contains("minecraft:end_rod"));
         assertFalse(defaults.throwableBlocks().contains("minecraft:glowstone"));
         assertFalse(defaults.throwableBlocks().contains("minecraft:sea_lantern"));
@@ -78,7 +78,7 @@ final class ConfigTest {
         List<String> ids = new ArrayList<>(Config.defaults().throwableBlocks());
         ids.remove("minecraft:sand");
         Config config = Config.parse(new Config(false, ids).toJson());
-        assertEquals(32, config.throwableBlocks().size());
+        assertEquals(33, config.throwableBlocks().size());
         Config.use(config);
         assertNull(Throwables.throwable(Blocks.SAND));
         assertNotNull(Throwables.throwable(Blocks.RED_SAND));
@@ -112,7 +112,7 @@ final class ConfigTest {
         String written = Files.readString(file, StandardCharsets.UTF_8);
         assertEquals(Config.defaults().toJson(), written);
         assertTrue(written.contains("\"minecraft:slime_block\",\n    \"minecraft:honey_block\",\n"), written);
-        assertEquals(33, Config.load(file).throwableBlocks().size());
+        assertEquals(34, Config.load(file).throwableBlocks().size());
         assertEquals(Config.defaults(), Config.load(file));
     }
 

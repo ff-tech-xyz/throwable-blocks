@@ -6,6 +6,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.event.Level;
 
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -13,7 +14,7 @@ import java.util.Map;
 
 /**
  * Which blocks can be thrown, their weight and damage, and the surface rules (slime bounces, honey
- * sticks). The 33 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
+ * sticks). The 34 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
  * config's list. Every block, built-in or modded, gets its weight, speed and damage from its
  * hardness alone ({@link Kind#of(Block)}); only behaviour (slime, honey, TNT) is special-cased, never numbers. Blocks are
  * looked up by id, never at class-load, because registries aren't filled yet when this class
@@ -126,7 +127,7 @@ public final class Throwables {
             ids.add(colour + "_concrete_powder");
         }
         ids.addAll(List.of("anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt", "pointed_dripstone",
-                "slime_block", "honey_block", "end_rod", "ochre_froglight", "verdant_froglight",
+                "sulfur_spike", "slime_block", "honey_block", "end_rod", "ochre_froglight", "verdant_froglight",
                 "pearlescent_froglight"));
         return ids;
     }
@@ -159,20 +160,26 @@ public final class Throwables {
 
     /**
      * Every block flies by its hardness ({@link Kind#of(Block)}). Ids that don't parse or name no block
-     * are logged once and skipped.
+     * are skipped, with a warning unless {@link #warnUnknown} says otherwise.
      */
     static Map<Block, Kind> build(List<String> ids) {
         Map<Block, Kind> built = new IdentityHashMap<>();
         for (String id : ids) {
             Identifier key = Identifier.tryParse(id);
             if (key == null || !BuiltInRegistries.BLOCK.containsKey(key)) {
-                Config.LOGGER.warn("Unknown block id in {}: \"{}\", skipped", Config.FILE, id);
+                Config.LOGGER.atLevel(warnUnknown(id) ? Level.WARN : Level.DEBUG)
+                        .log("Unknown block id in {}: \"{}\", skipped", Config.FILE, id);
                 continue;
             }
             Block block = BuiltInRegistries.BLOCK.getValue(key);
             built.put(block, Kind.of(block));
         }
         return built;
+    }
+
+    /** Whether an unknown id is worth a warning: not one of our defaults, which older versions may lack (sulfur spike before 26.2). */
+    static boolean warnUnknown(String id) {
+        return !Config.defaults().throwableBlocks().contains(id);
     }
 
     /** How this block flies, or null if it can't be thrown. */
