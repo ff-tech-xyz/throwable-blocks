@@ -120,17 +120,67 @@ final class ThrowablesTest {
     }
 
     @Test
-    void onlyTheGlowingBlocksGiveLightAndAtTheirVanillaLevel() {
+    void theDefaultsGiveTheirOwnVanillaLight() {
         for (String name : EXPECTED) {
-            Block block = block(name);
+            BlockState flying = Thrower.fallingState(block(name));
+            assertEquals(flying.getLightEmission(), Throwables.lightLevel(flying), name);
             if (GLOWING.contains(name)) {
-                assertEquals(block.defaultBlockState().getLightEmission(), Throwables.lightLevel(block), name);
-                assertEquals(15, Throwables.lightLevel(block), name);
+                assertEquals(15, Throwables.lightLevel(flying), name);
+            } else if (name.equals("dragon_egg")) {
+                // The dragon egg gives off light 1 as a placed block, so it now glows faintly in flight too.
+                assertEquals(1, Throwables.lightLevel(flying), name);
             } else {
-                assertEquals(0, Throwables.lightLevel(block), name);
+                assertEquals(0, Throwables.lightLevel(flying), name);
             }
         }
-        assertEquals(0, Throwables.lightLevel(Blocks.STONE));
+        assertEquals(0, Throwables.lightLevel(Blocks.STONE.defaultBlockState()));
+    }
+
+    @Test
+    void lightComesFromTheStateBelowFifteenToo() {
+        assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE.defaultBlockState()));
+        assertEquals(15, Throwables.lightLevel(Blocks.SEA_LANTERN.defaultBlockState()));
+        assertEquals(15, Throwables.lightLevel(Blocks.OCHRE_FROGLIGHT.defaultBlockState()));
+        assertEquals(3, Throwables.lightLevel(Blocks.MAGMA_BLOCK.defaultBlockState()));
+        assertEquals(0, Throwables.lightLevel(Blocks.SAND.defaultBlockState()));
+        assertEquals(0, Throwables.lightLevel(Blocks.OBSIDIAN.defaultBlockState()));
+        BlockState lamp = Blocks.REDSTONE_LAMP.defaultBlockState();
+        assertEquals(15, Throwables.lightLevel(lamp.setValue(BlockStateProperties.LIT, true)));
+        assertEquals(0, Throwables.lightLevel(lamp.setValue(BlockStateProperties.LIT, false)));
+        int[] candleLevels = {3, 6, 9, 12};
+        for (int candles = 1; candles <= 4; candles++) {
+            BlockState lit = Blocks.CANDLE.defaultBlockState()
+                    .setValue(BlockStateProperties.CANDLES, candles).setValue(BlockStateProperties.LIT, true);
+            assertEquals(candleLevels[candles - 1], Throwables.lightLevel(lit), candles + " lit candles");
+            assertEquals(lit.getLightEmission(), Throwables.lightLevel(lit));
+            assertEquals(0, Throwables.lightLevel(lit.setValue(BlockStateProperties.LIT, false)), candles + " unlit");
+        }
+        for (int pickles = 1; pickles <= 4; pickles++) {
+            BlockState wet = Blocks.SEA_PICKLE.defaultBlockState()
+                    .setValue(BlockStateProperties.PICKLES, pickles).setValue(BlockStateProperties.WATERLOGGED, true);
+            int level = Throwables.lightLevel(wet);
+            assertEquals(wet.getLightEmission(), level, pickles + " pickles");
+            assertTrue(level > 0 && level <= 15, pickles + " pickles: " + level);
+        }
+        // Whatever a block's state says, the light block level stays 0..15.
+        for (Block block : BuiltInRegistries.BLOCK) {
+            for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                int level = Throwables.lightLevel(state);
+                assertTrue(level >= 0 && level <= 15, state.toString());
+            }
+        }
+    }
+
+    @Test
+    void addedBlocksThatEmitLightGlowInFlight() {
+        for (String name : List.of("lantern", "shroomlight", "jack_o_lantern")) {
+            Block block = block(name);
+            use(with("minecraft:" + name));
+            assertNotNull(Throwables.throwable(block), name);
+            BlockState flying = Thrower.fallingState(block);
+            assertTrue(Throwables.lightLevel(flying) > 0, name);
+            assertEquals(flying.getLightEmission(), Throwables.lightLevel(flying), name);
+        }
     }
 
     @Test
@@ -164,18 +214,7 @@ final class ThrowablesTest {
         assertEquals(0.0, stone.damagePerBlock());
         assertEquals(0, stone.maxDamage());
         assertFalse(stone.shatters());
-        assertEquals(0, Throwables.lightLevel(Blocks.STONE));
-    }
-
-    @Test
-    void anAddedBlockThatEmitsLightGivesNoLightInFlight() {
-        for (String name : List.of("lantern", "shroomlight", "jack_o_lantern")) {
-            Block block = block(name);
-            assertTrue(block.defaultBlockState().getLightEmission() > 0, name);
-            use(with("minecraft:" + name));
-            assertNotNull(Throwables.throwable(block), name);
-            assertEquals(0, Throwables.lightLevel(block), name);
-        }
+        assertEquals(0, Throwables.lightLevel(Blocks.STONE.defaultBlockState()));
     }
 
     @Test
@@ -189,8 +228,7 @@ final class ThrowablesTest {
 
         use(without("minecraft:glowstone"));
         assertNull(Throwables.throwable(Blocks.GLOWSTONE));
-        assertEquals(0, Throwables.lightLevel(Blocks.GLOWSTONE));
-        assertEquals(15, Throwables.lightLevel(Blocks.SEA_LANTERN));
+        assertNotNull(Throwables.throwable(Blocks.SEA_LANTERN));
     }
 
     @Test
@@ -200,7 +238,7 @@ final class ThrowablesTest {
         assertEquals(new Throwables.Kind(Throwables.Weight.NORMAL, 6.0, 40, true), kind("pointed_dripstone"));
         assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kind("slime_block"));
         assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), kind("tnt"));
-        assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE));
+        assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE.defaultBlockState()));
         assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
     }
 

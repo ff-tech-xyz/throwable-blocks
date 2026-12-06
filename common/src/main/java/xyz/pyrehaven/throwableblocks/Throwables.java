@@ -4,6 +4,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.IdentityHashMap;
@@ -24,9 +25,6 @@ public final class Throwables {
     private static final double SLIME_BOUNCE = 0.8;
     private static final List<String> COLOURS = List.of("white", "orange", "magenta", "light_blue", "yellow",
             "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black");
-    /** Blocks that glow while they fly (their own vanilla light level). */
-    static final List<String> GLOWING = List.of("glowstone", "sea_lantern",
-            "ochre_froglight", "verdant_froglight", "pearlescent_froglight");
 
     public enum Weight {
         LIGHT(1.0), NORMAL(1.5), HEAVY(3.0);
@@ -80,7 +78,8 @@ public final class Throwables {
         ids.put("tnt", Kind.plain(Weight.NORMAL));
         ids.put("pointed_dripstone", new Kind(Weight.NORMAL, 6.0, 40, true)); // a falling stalactite
         ids.put("slime_block", Kind.plain(Weight.LIGHT));
-        for (String glowing : GLOWING) {
+        for (String glowing : List.of("glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
+                "pearlescent_froglight")) {
             ids.put(glowing, Kind.plain(Weight.LIGHT));
         }
         return ids;
@@ -125,14 +124,12 @@ public final class Throwables {
     }
 
     /**
-     * Light the block gives off while flying: its own vanilla light level for the five built-in
-     * glowing blocks while they are throwable, else 0 (also for added blocks that emit light).
+     * Light a thrown block gives off while flying: the light the state being thrown gives off as
+     * a placed block (glowstone 15, magma 3, a lit candle 3 per candle...), 0 to 15. Any block,
+     * modded ones too; 0 means no moving light.
      */
-    public static int lightLevel(Block block) {
-        Identifier id = BuiltInRegistries.BLOCK.getKey(block);
-        boolean glows = id.getNamespace().equals("minecraft") && GLOWING.contains(id.getPath())
-                && table().containsKey(block);
-        return glows ? block.defaultBlockState().getLightEmission() : 0;
+    public static int lightLevel(BlockState state) {
+        return Math.clamp(state.getLightEmission(), 0, 15);
     }
 
     /**

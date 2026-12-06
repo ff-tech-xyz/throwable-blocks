@@ -107,7 +107,8 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(block),
+        BlockState flying = thrown instanceof FallingBlockEntity falling ? falling.getBlockState() : block.defaultBlockState();
+        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(flying),
                 thrown instanceof PrimedTnt ? tntMode : null);
         ((ThrownEntity) thrown).throwableBlocks$setThrown(state);
         if (thrown instanceof FallingBlockEntity falling) {

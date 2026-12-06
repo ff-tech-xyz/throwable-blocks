@@ -86,7 +86,7 @@ final class ConfigTest {
         Config.use(config);
         assertNull(Throwables.throwable(Blocks.SAND));
         assertNull(Throwables.throwable(Blocks.ANVIL));
-        assertEquals(0, Throwables.lightLevel(Blocks.GLOWSTONE));
+        assertNull(Throwables.throwable(Blocks.GLOWSTONE));
     }
 
     @Test
