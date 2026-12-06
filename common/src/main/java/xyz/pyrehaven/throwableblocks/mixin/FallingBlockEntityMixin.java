@@ -26,7 +26,7 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
  * vanilla's tick to Throwable Blocks: before it moves (Flight: hitting someone), right after it
  * moves (Settle: bounce, slide, honey), and vanilla's "has it landed?" check (Settle: only once it
  * can be placed), plus the end of the tick (ThrowLight: the moving light; ThrowDisplay: the display
- * drawing a thrown dripstone) and its spawn packet (air while a display draws it).
+ * drawing a thrown block with a per-column offset) and its spawn packet (air while a display draws it).
  * Normal falling blocks are untouched.
  */
 @Mixin(FallingBlockEntity.class)
@@ -57,7 +57,7 @@ abstract class FallingBlockEntityMixin {
     }
 
     /**
-     * A thrown dripstone drawn by a display tells clients it is air, so they draw nothing for it.
+     * A thrown block drawn by a display tells clients it is air, so they draw nothing for it.
      * The packet itself still goes out, so the entity is still tracked as normal.
      */
     @WrapOperation(method = "getAddEntityPacket", at = @At(value = "INVOKE",

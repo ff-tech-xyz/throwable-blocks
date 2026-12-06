@@ -10,7 +10,6 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -26,14 +25,17 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Draws thrown pointed dripstone with a vanilla {@code block_display} instead of the falling block.
- * A vanilla client draws a falling block with the random model offset of the block column it is
- * in, so pointed dripstone jumps sideways every column it crosses; a block display has no such
- * offset and glides between positions. The real falling block still does all the flying, damage,
+ * Draws a thrown block whose model is offset per block column (pointed dripstone, flowers, modded
+ * blocks with an offset) with a vanilla {@code block_display} instead of the falling block. A
+ * vanilla client draws a falling block with the random model offset of the block column it is
+ * in, so such a block jumps sideways every column it crosses; a block display has no such offset
+ * and glides between positions. It shows the thrown block exactly as it flies (turned to its
+ * flight, see {@link Orient}), only never waterlogged. The real falling block still does all the flying, damage,
  * landing and shattering; its spawn packet just tells clients it is air, so they draw nothing for
  * it (see {@code FallingBlockEntityMixin}). The display follows it every tick and is removed
  * whenever it goes: landing, shatter, kill, timeout, stops ticking, chunk unload, server stop. It
- * is never saved, so a restart can't leave one behind. Other blocks and TNT are untouched.
+ * is never saved, so a restart can't leave one behind. Blocks without such an offset (sand, logs,
+ * anvils...) and TNT are untouched: the falling block itself is drawn.
  */
 public final class ThrowDisplay {
     /** Scoreboard tag on every display, so they are easy to find (and clean up by hand) in game. */
@@ -60,14 +62,15 @@ public final class ThrowDisplay {
         void remove();
     }
 
-    /** Only thrown pointed dripstone gets a display. */
-    static boolean wanted(BlockState state) {
-        return state.is(Blocks.POINTED_DRIPSTONE);
+    /** Only a thrown block whose model the client offsets per block column gets a display. */
+    static boolean wanted(BlockState flying) {
+        return flying.hasOffsetFunction();
     }
 
-    /** What the display shows: a stalactite tip, point down, dry. */
-    static BlockState shownState() {
-        return Thrower.fallingState(Blocks.POINTED_DRIPSTONE).setValue(BlockStateProperties.WATERLOGGED, false);
+    /** What the display shows: the thrown block as it flies, never waterlogged. */
+    static BlockState shownState(BlockState flying) {
+        return flying.hasProperty(BlockStateProperties.WATERLOGGED)
+                ? flying.setValue(BlockStateProperties.WATERLOGGED, false) : flying;
     }
 
     /** Whether a display draws this thrown block. */
@@ -86,8 +89,8 @@ public final class ThrowDisplay {
     }
 
     /**
-     * Gives a thrown dripstone its display. Call before the falling block is added to the level,
-     * so its spawn packet is already the hidden one. Does nothing for any other block.
+     * Gives a thrown block with a per-column offset its display. Call before the falling block is
+     * added to the level, so its spawn packet is already the hidden one. Does nothing for any other block.
      */
     public static void attach(ServerLevel level, Entity falling, BlockState flying, ThrownState state) {
         if (state.display() != null || !wanted(flying)) {
@@ -98,7 +101,7 @@ public final class ThrowDisplay {
         if (!(type.create(level, EntitySpawnReason.TRIGGERED) instanceof Display.BlockDisplay display)) {
             return;
         }
-        ((BlockDisplayInvoker) display).throwableBlocks$setBlockState(shownState());
+        ((BlockDisplayInvoker) display).throwableBlocks$setBlockState(shownState(flying));
         ((DisplayInvoker) display).throwableBlocks$setTransformation(
                 new Transformation(TRANSLATION, new Quaternionf(), new Vector3f(1.0F, 1.0F, 1.0F), new Quaternionf()));
         ((DisplayInvoker) display).throwableBlocks$setPosRotInterpolationDuration(TELEPORT_TICKS);
@@ -115,7 +118,7 @@ public final class ThrowDisplay {
 
     /**
      * Called at the end of every tick of a thrown falling block: moves the display to it, removes
-     * the display once the block is gone, and gives a dripstone a new one if its display went missing.
+     * the display once the block is gone, and gives it a new one if its display went missing.
      */
     public static void follow(Entity entity, ThrownState state) {
         EntityShown shown = state.display() instanceof EntityShown e ? e : null;

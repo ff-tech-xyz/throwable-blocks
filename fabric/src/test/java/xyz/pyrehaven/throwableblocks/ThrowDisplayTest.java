@@ -2,11 +2,14 @@ package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -18,9 +21,10 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The dripstone display rules: what it shows, hiding the real block, and that cleanup leaves nothing. */
+/** The display rules (blocks with a per-column offset): what it shows, hiding the real block, and that cleanup leaves nothing. */
 final class ThrowDisplayTest {
     private static final UUID OWNER = UUID.randomUUID();
     private static final Object OVERWORLD = new Object();
@@ -46,25 +50,56 @@ final class ThrowDisplayTest {
     }
 
     @Test
-    void onlyPointedDripstoneGetsADisplay() {
+    void onlyBlocksWithAPerColumnOffsetGetADisplay() {
         assertTrue(ThrowDisplay.wanted(Thrower.fallingState(Blocks.POINTED_DRIPSTONE)));
-        assertFalse(ThrowDisplay.wanted(Blocks.SAND.defaultBlockState()));
-        assertFalse(ThrowDisplay.wanted(Blocks.TNT.defaultBlockState()));
-        assertFalse(ThrowDisplay.wanted(Blocks.ANVIL.defaultBlockState()));
+        assertTrue(ThrowDisplay.wanted(flying(Blocks.POINTED_DRIPSTONE, new Vec3(0.3, 0.2, 0.9))));
+        assertTrue(ThrowDisplay.wanted(Blocks.POPPY.defaultBlockState()), "flowers are offset too");
+        for (Block block : List.of(Blocks.SAND, Blocks.TNT, Blocks.ANVIL, Blocks.OAK_LOG, Blocks.GLOWSTONE,
+                Blocks.SLIME_BLOCK, Blocks.GRAVEL)) {
+            assertFalse(ThrowDisplay.wanted(flying(block, new Vec3(0.3, 0.2, 0.9))), block.toString());
+        }
     }
 
     @Test
-    void theDisplayShowsADryTipPointingDownCentredOnTheBlock() {
-        BlockState shown = ThrowDisplay.shownState();
+    void theDisplayShowsTheThrownStateDryCentredOnTheBlock() {
+        BlockState flying = flying(Blocks.POINTED_DRIPSTONE, new Vec3(-0.7, 0.4, 0.1));
+        BlockState shown = ThrowDisplay.shownState(flying);
+        assertEquals(flying, shown);
         assertTrue(shown.is(Blocks.POINTED_DRIPSTONE));
         assertEquals(Direction.DOWN, shown.getValue(BlockStateProperties.VERTICAL_DIRECTION));
         assertEquals("tip", ThrowerTest.named(shown, "thickness"));
         assertFalse(shown.getValue(BlockStateProperties.WATERLOGGED));
+        BlockState wet = flying.setValue(BlockStateProperties.WATERLOGGED, true);
+        assertEquals(flying, ThrowDisplay.shownState(wet), "never waterlogged");
+        // A state without waterlogged is shown exactly as it flies.
+        BlockState poppy = Blocks.POPPY.defaultBlockState();
+        assertSame(poppy, ThrowDisplay.shownState(poppy));
         assertEquals(-0.5F, ThrowDisplay.TRANSLATION.x());
         assertEquals(0.0F, ThrowDisplay.TRANSLATION.y());
         assertEquals(-0.5F, ThrowDisplay.TRANSLATION.z());
         assertEquals("throwableblocks_display", ThrowDisplay.TAG);
         assertTrue(ThrowDisplay.TELEPORT_TICKS >= 1 && ThrowDisplay.TELEPORT_TICKS <= 3);
+    }
+
+    @Test
+    void anOffsetBlockWithADirectionIsShownTurned() {
+        // Every vanilla block that would get a display shows its own turned state, any property it has.
+        for (Block block : BuiltInRegistries.BLOCK) {
+            BlockState flying = flying(block, new Vec3(0.9, -0.2, 0.3));
+            if (ThrowDisplay.wanted(flying)) {
+                BlockState shown = ThrowDisplay.shownState(flying);
+                assertSame(block, shown.getBlock());
+                for (var property : flying.getProperties()) {
+                    if (property != BlockStateProperties.WATERLOGGED) {
+                        assertEquals(flying.getValue(property), shown.getValue(property), block + " " + property);
+                    }
+                }
+            }
+        }
+    }
+
+    private static BlockState flying(Block block, Vec3 flight) {
+        return Orient.toFlight(Thrower.fallingState(block), flight);
     }
 
     @Test

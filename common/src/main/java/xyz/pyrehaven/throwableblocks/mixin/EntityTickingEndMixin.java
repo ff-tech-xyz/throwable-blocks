@@ -14,7 +14,7 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
  * A thrown block stops ticking when its chunk stops ticking (the player logs out or walks away),
  * which comes before the chunk is unloaded and saved. Its light is removed right then, while the
  * chunk is still loaded and the light engine can still clear the glow; if the block starts ticking
- * again, the next tick puts the light back. A thrown dripstone's display goes too, and comes back the same way.
+ * again, the next tick puts the light back. A thrown block's display goes too, and comes back the same way.
  */
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
 abstract class EntityTickingEndMixin {
