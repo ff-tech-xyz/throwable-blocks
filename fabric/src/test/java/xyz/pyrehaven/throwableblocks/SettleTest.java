@@ -200,6 +200,125 @@ final class SettleTest {
         assertTrue(Settle.heldTime(Settle.FLIGHT_LIMIT + 50, 100) > 600);
     }
 
+    // --- settle slide (stopped where it can't be placed) ---
+
+    @Test
+    void theSettleSlidePointsAtTheSpotWithoutAHop() {
+        // From the middle of a slab cell toward the cell two blocks east.
+        Jitter.Flat step = Settle.settleStep(0.5, 0.5, 2.5, 0.5);
+        assertTrue(step.x() > 0, "east " + step);
+        assertEquals(0.0, step.z(), 1e-12);
+        assertSpeedBetween(step, Settle.SETTLE_MIN_SPEED, Settle.SETTLE_MAX_SPEED);
+        // Diagonal: straight at it.
+        Jitter.Flat diagonal = Settle.settleStep(0.0, 0.0, -1.0, 1.0);
+        assertTrue(diagonal.x() < 0 && diagonal.z() > 0, diagonal.toString());
+        assertEquals(-diagonal.x(), diagonal.z(), 1e-12);
+        // A same-level or lower spot never needs a hop, light or heavy; it just slides (y = 0) and drops.
+        for (boolean heavy : new boolean[] {false, true}) {
+            assertFalse(Settle.mustHop(64, 64, 0, heavy), "level, heavy " + heavy);
+            assertFalse(Settle.mustHop(63, 64, 0, heavy), "lower, heavy " + heavy);
+        }
+    }
+
+    @Test
+    void theSettleSlideNeverOvershootsAndSlowsNearTheSpot() {
+        for (double distance : new double[] {0.0, 0.005, 0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 2.9}) {
+            Jitter.Flat step = Settle.settleStep(0.0, 0.0, distance, 0.0);
+            double length = Math.hypot(step.x(), step.z());
+            assertTrue(length <= distance + 1e-12, "step " + length + " at " + distance);
+            assertTrue(length <= Settle.SETTLE_MAX_SPEED + 1e-12, "step " + length + " at " + distance);
+        }
+        double far = Settle.settleStep(0.0, 0.0, 2.0, 0.0).x();
+        double near = Settle.settleStep(0.0, 0.0, 0.5, 0.0).x();
+        double nearer = Settle.settleStep(0.0, 0.0, 0.05, 0.0).x();
+        assertTrue(far > near && near > nearer, far + " > " + near + " > " + nearer);
+        assertEquals(0.05, nearer, 1e-12, "the last step is exactly what is left");
+        assertEquals(0.0, Settle.settleStep(1.5, 1.5, 1.5, 1.5).x());
+    }
+
+    @Test
+    void slidingTickByTickArrivesWithoutPassingTheCentre() {
+        // The game: the step is set, air drag, then the next tick moves it.
+        double x = 0.2;
+        double target = 2.5;
+        double last = target - x;
+        for (int tick = 0; tick < 100 && target - x > 1e-3; tick++) {
+            x += Settle.settleStep(x, 0.5, target, 0.5).x() * Settle.AIR_DRAG;
+            double left = target - x;
+            assertTrue(left >= 0, "passed the centre at tick " + tick + ": " + x);
+            assertTrue(left < last, "always closer");
+            last = left;
+        }
+        assertTrue(x >= 2.0, "reached the spot's cell, " + x);
+    }
+
+    @Test
+    void itOnlyHopsWhenItCantSlide() {
+        // A step up: hop.
+        assertTrue(Settle.mustHop(65, 64, 0, false));
+        // Stuck (a wall, a corner) for long enough: hop; not before.
+        assertFalse(Settle.mustHop(64, 64, Settle.STUCK_TICKS - 1, false));
+        assertTrue(Settle.mustHop(64, 64, Settle.STUCK_TICKS, false));
+        // Heavy blocks never hop.
+        assertFalse(Settle.mustHop(65, 64, 0, true));
+        assertFalse(Settle.mustHop(64, 64, Settle.STUCK_TICKS + 5, true));
+    }
+
+    @Test
+    void progressIsCountedTickByTick() {
+        int stuck = 0;
+        for (int tick = 1; tick <= Settle.STUCK_TICKS; tick++) {
+            stuck = Settle.progressTicks(stuck, 0.002);
+            assertEquals(tick, stuck);
+        }
+        assertEquals(0, Settle.progressTicks(stuck, 0.05), "moving again starts over");
+        assertEquals(0, Settle.progressTicks(0, Double.POSITIVE_INFINITY), "the first look counts as moving");
+        assertEquals(1, Settle.progressTicks(0, Settle.NO_PROGRESS / 2));
+    }
+
+    @Test
+    void theSpotIsKeptWhileItStillHoldsTheBlock() {
+        // Tick after tick, still placeable and in reach: never picked again, so no corner-to-corner ping-pong.
+        for (int stuck = 0; stuck < 10; stuck++) {
+            assertTrue(Settle.keepTarget(true, true, true, stuck, false), "light, stuck " + stuck);
+        }
+        assertTrue(Settle.keepTarget(true, true, true, Settle.STUCK_TICKS - 1, true));
+        // Picked again only when it no longer holds the block, is out of reach, or a heavy block is stuck.
+        assertFalse(Settle.keepTarget(false, true, true, 0, false), "nothing picked yet");
+        assertFalse(Settle.keepTarget(true, false, true, 0, false), "no longer placeable");
+        assertFalse(Settle.keepTarget(true, true, false, 0, false), "fell out of reach");
+        assertFalse(Settle.keepTarget(true, true, true, Settle.STUCK_TICKS, true), "heavy and stuck");
+    }
+
+    @Test
+    void reachMatchesTheSearch() {
+        assertTrue(Settle.inReach(2, 0, -2, false));
+        assertTrue(Settle.inReach(1, 1, 0, false), "light can go up a step");
+        assertTrue(Settle.inReach(0, -1, 1, true));
+        assertFalse(Settle.inReach(1, 1, 0, true), "heavy can't climb");
+        assertFalse(Settle.inReach(3, 0, 0, false));
+        assertFalse(Settle.inReach(0, -2, 1, false), "fell off a ledge");
+        assertFalse(Settle.inReach(0, 0, 0, false), "its own cell is never the spot");
+    }
+
+    @Test
+    void theFloorDoesntStopASettleSlide() {
+        // Thrown and landed on stone: the floor stops it dead.
+        assertTrue(Settle.floorRule(false, false, true, 0.0));
+        // Settle-sliding on the same floor: the slide is kept.
+        assertFalse(Settle.floorRule(true, false, true, 0.0));
+        assertFalse(Settle.floorRule(true, false, true, -0.04));
+        // As before: not on a wall-tap tick, not in the air, not while going up.
+        assertFalse(Settle.floorRule(false, true, true, 0.0));
+        assertFalse(Settle.floorRule(false, false, false, 0.0));
+        assertFalse(Settle.floorRule(false, false, true, 0.3));
+    }
+
+    private static void assertSpeedBetween(Jitter.Flat step, double min, double max) {
+        double speed = Math.hypot(step.x(), step.z());
+        assertTrue(speed >= min - 1e-12 && speed <= max + 1e-12, "speed " + speed);
+    }
+
     /**
      * Distance covered on the ground after landing at {@code speed}, the way the game runs it: the
      * ground rule each tick, then air drag, then the next tick's move.

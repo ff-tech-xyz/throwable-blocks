@@ -1,5 +1,6 @@
 package xyz.pyrehaven.throwableblocks;
 
+import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -8,7 +9,8 @@ import java.util.UUID;
 /**
  * What a thrown block remembers while it flies: who threw it, whether it has already hit someone,
  * how much light it gives off (0 = none), where its light block is, the display drawing it (dripstone), whether it just tapped a wall,
- * and for primed TNT how its fuse and impact work. Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
+ * for primed TNT how its fuse and impact work, and, once it has stopped somewhere it can't be placed,
+ * the spot it is sliding to (see {@link Settle}). Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
  * carries on as a normal falling block.
  */
 public final class ThrownState {
@@ -22,6 +24,14 @@ public final class ThrownState {
     private boolean wallBounced;
     @Nullable
     private ThrowLight.LightHandle light;
+    /** The cell it is sliding (or hopping) to after stopping where it can't be placed; null if none. */
+    @Nullable
+    private BlockPos settleTarget;
+    /** Where it was the last time the settle slide looked (NaN: not yet), to see whether it moves. */
+    private double settleX = Double.NaN;
+    private double settleZ = Double.NaN;
+    /** Ticks in a row the settle slide has barely moved it. */
+    private int stuckTicks;
     /** The block_display drawing it instead of the falling block (thrown dripstone only). */
     @Nullable
     private ThrowDisplay.Shown display;
@@ -77,6 +87,41 @@ public final class ThrownState {
 
     void setWallBounced(boolean wallBounced) {
         this.wallBounced = wallBounced;
+    }
+
+    @Nullable
+    BlockPos settleTarget() {
+        return settleTarget;
+    }
+
+    /** It is sliding or hopping toward a spot that will hold it. */
+    boolean settling() {
+        return settleTarget != null;
+    }
+
+    int stuckTicks() {
+        return stuckTicks;
+    }
+
+    /** How far it has moved sideways since the settle slide last looked; infinite the first time. */
+    double settleMoved(double x, double z) {
+        return Double.isNaN(settleX) ? Double.POSITIVE_INFINITY : Math.hypot(x - settleX, z - settleZ);
+    }
+
+    /** Remembers the spot it is heading for, where it is now and how long it has been stuck. */
+    void settle(BlockPos target, double x, double z, int stuckTicks) {
+        this.settleTarget = target;
+        this.settleX = x;
+        this.settleZ = z;
+        this.stuckTicks = stuckTicks;
+    }
+
+    /** It has been placed, bounced off slime, or handed to vanilla: no spot to head for any more. */
+    void clearSettle() {
+        settleTarget = null;
+        settleX = Double.NaN;
+        settleZ = Double.NaN;
+        stuckTicks = 0;
     }
 
     /** It has dropped onto someone; that only happens once. */

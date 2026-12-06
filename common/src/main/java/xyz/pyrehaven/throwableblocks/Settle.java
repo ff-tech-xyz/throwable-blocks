@@ -33,13 +33,22 @@ import java.util.function.Predicate;
  *   other floor it stops dead.</li>
  *   <li><b>Placing:</b> as soon as it is on a non-icy floor where it can be placed, it is placed;
  *   on ice it waits until it has stopped. If it can't be placed where it is (a torch, a slab, an
- *   edge), it moves toward the nearest spot that works (light blocks hop, heavy ones slide); if
- *   there is none, vanilla places or drops it.</li>
+ *   edge), it picks the nearest spot that works once and remembers it in {@link ThrownState}.</li>
+ *   <li><b>Settle slide:</b> it then slides along the ground toward that spot's centre (no hop,
+ *   only gravity, so it drops off an edge), {@link #SETTLE_MIN_SPEED} to {@link #SETTLE_MAX_SPEED}
+ *   blocks a tick and slower near the spot, never past its centre. This slide is a deliberate roll:
+ *   the floor doesn't stop it and walls don't tap it back (ice doesn't make it wait either). It is
+ *   placed the first tick its cell holds it. Only a light block that can't slide hops (the old small
+ *   hop): when the spot is a step up, or when it has barely moved for {@link #STUCK_TICKS} ticks
+ *   (a wall or a corner); then it slides again. Heavy blocks never hop, they pick again. The spot is
+ *   only picked again when it stops holding the block or is out of reach, so a block doesn't
+ *   ping-pong between corners. If there is no spot, vanilla places or drops it.</li>
  * </ul>
  * After {@link #FLIGHT_LIMIT} ticks it stops trying and vanilla drops it as an item.
  *
- * <p>Slime bounces, ice slides and the nearest-spot search carry a tiny random variation
- * ({@link Jitter}, about 1/16 block) so piles spread out; wall taps and floor landings don't.
+ * <p>Slime bounces, ice slides, the nearest-spot tie pick, hops and the settle slide while it is
+ * stuck carry a tiny random variation ({@link Jitter}, about 1/16 block) so piles spread out; wall
+ * taps, floor landings and an unhindered settle slide don't.
  *
  * <p>Also: touching a sticky block (honey) places it right there, and blocks set to shatter break
  * on their first landing like a falling stalactite. Damage stays vanilla's: every landing runs
@@ -79,6 +88,21 @@ public final class Settle {
     static final int FLIGHT_LIMIT = 300;
     /** Vanilla drops a falling block once its time passes 600. */
     private static final int VANILLA_DROP_TIME = 601;
+    /** Slowest settle slide (blocks per tick), unless the spot's centre is even closer. */
+    static final double SETTLE_MIN_SPEED = 0.1;
+    /** Fastest settle slide (blocks per tick). */
+    static final double SETTLE_MAX_SPEED = 0.2;
+    /** Settle slide speed per block still to go, between the two limits above. */
+    private static final double SETTLE_GAIN = 0.25;
+    /** Moving less than this (blocks) in a tick of settle slide counts as no progress. */
+    static final double NO_PROGRESS = 0.01;
+    /** Ticks in a row with no progress before a light block hops (a heavy one picks again). */
+    static final int STUCK_TICKS = 3;
+    /** Upward speed of the small hop over a level or lower spot, and up onto a step. */
+    private static final double HOP = 0.32;
+    private static final double STEP_HOP = 0.45;
+    /** What a block that is settle-sliding gets instead of the wall-tap rule: nothing. */
+    private static final WallStep NO_WALL_STEP = new WallStep(false, false);
 
     private Settle() {}
 
@@ -129,7 +153,14 @@ public final class Settle {
             y = hit.speed();
             kicks = hit.kicks();
         }
-        if (block.horizontalCollision) {
+        ThrownState state = stateOf(block);
+        if (kicks) {
+            // A real slime bounce: it is flying again, so whatever spot it was settling toward is forgotten.
+            state.clearSettle();
+        }
+        // While settle-sliding, walls only stop it (vanilla's own collision); no tap, no zeroing after.
+        boolean settling = state.settling();
+        if (block.horizontalCollision && !settling) {
             if (after.x == 0 && before.x != 0) {
                 AxisHit hit = axisHit(before.x, bounciness(level, block, kind, side(Direction.Axis.X, before.x)), heavy, true);
                 x = hit.speed();
@@ -144,21 +175,23 @@ public final class Settle {
                 wallTap |= hit.wallTap();
                 changed = true;
             }
+            if (kicks) {
+                state.clearSettle();
+            }
         }
         // Only a real slime bounce gets a fresh tiny sideways kick, so even a straight drop comes off at an angle.
         Jitter.Flat kick = Jitter.bounceKick(kicks, block.getRandom());
         x += kick.x();
         z += kick.z();
 
-        ThrownState state = stateOf(block);
-        WallStep step = wallStep(state.wallBounced(), wallTap);
+        WallStep step = settling ? NO_WALL_STEP : wallStep(state.wallBounced(), wallTap);
         state.setWallBounced(step.zeroNext());
         if (step.zeroNow()) {
             // Tapped a wall last tick and has moved back off it: now straight down.
             x = 0.0;
             z = 0.0;
             changed = true;
-        } else if (!wallTap && block.onGround() && y <= 0) {
+        } else if (floorRule(settling, wallTap, block.onGround(), y)) {
             double friction = floorFriction(level, block);
             double speed = Math.sqrt(x * x + z * z);
             double kept = groundSpeed(speed, friction, kind.weight());
@@ -191,21 +224,28 @@ public final class Settle {
             // A spike breaks on landing; an anvil that vanilla already wore out disappears. Both vanilla.
             return true;
         }
+        ThrownState state = stateOf(block);
         Vec3 motion = block.getDeltaMovement();
-        boolean slippery = slippery(floorFriction(level, block));
+        // A settle slide is a deliberate roll: on ice too it places the moment its cell holds it.
+        boolean slippery = !state.settling() && slippery(floorFriction(level, block));
         double sideways = motion.horizontalDistance();
         if (!mayStop(slippery, motion.y, sideways)) {
             return false;
         }
         // Take its own light out of the way before asking whether it can be placed here.
         // If it moves on instead, the end-of-tick follow puts the light back.
-        ThrowLight.release(stateOf(block));
+        ThrowLight.release(state);
         BlockPos here = block.blockPosition();
         if (placeNow(slippery, canPlace(level, block.getBlockState(), here), motion.y, sideways)) {
+            state.clearSettle();
             return true;
         }
+        if (settleToward(level, block, state, here, kind.weight().heavy())) {
+            return false;
+        }
         // No spot nearby: hand it to vanilla, which places it or drops it as an item.
-        return !moveTowardSpace(level, block, here, kind.weight().heavy());
+        state.clearSettle();
+        return true;
     }
 
     /**
@@ -252,6 +292,58 @@ public final class Settle {
      */
     static WallStep wallStep(boolean tappedLastTick, boolean tappedNow) {
         return new WallStep(tappedLastTick && !tappedNow, tappedNow);
+    }
+
+    /**
+     * Whether the floor rule (stop dead off ice, grip on ice) runs this tick: on the ground and not
+     * going up, not on the tick of a wall tap, and never while it is settle-sliding.
+     */
+    static boolean floorRule(boolean settling, boolean wallTap, boolean onGround, double motionY) {
+        return !settling && !wallTap && onGround && motionY <= 0;
+    }
+
+    /**
+     * One tick of settle slide from (fromX, fromZ) toward the spot's centre: straight at it, a speed
+     * of a quarter of the distance between {@link #SETTLE_MIN_SPEED} and {@link #SETTLE_MAX_SPEED},
+     * but never more than the distance left, so it can't overshoot. Zero once it is there.
+     */
+    static Jitter.Flat settleStep(double fromX, double fromZ, double targetX, double targetZ) {
+        double dx = targetX - fromX;
+        double dz = targetZ - fromZ;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance < 1.0E-4) {
+            return Jitter.Flat.ZERO;
+        }
+        double speed = Math.min(distance, Math.clamp(distance * SETTLE_GAIN, SETTLE_MIN_SPEED, SETTLE_MAX_SPEED));
+        return new Jitter.Flat(dx * speed / distance, dz * speed / distance);
+    }
+
+    /** Ticks in a row without progress: one more if it moved less than {@link #NO_PROGRESS}, else back to 0. */
+    static int progressTicks(int stuckTicks, double moved) {
+        return moved < NO_PROGRESS ? stuckTicks + 1 : 0;
+    }
+
+    /**
+     * A light block hops instead of sliding only when it can't slide there: the spot is a step up,
+     * or it has made no progress for {@link #STUCK_TICKS} ticks. Heavy blocks never hop.
+     */
+    static boolean mustHop(int targetY, int hereY, int stuckTicks, boolean heavy) {
+        return !heavy && (targetY > hereY || stuckTicks >= STUCK_TICKS);
+    }
+
+    /**
+     * Keep heading for the remembered spot (no new pick, so no ping-pong) while it still holds the
+     * block and is within reach. A heavy block that is stuck can't hop, so it picks again instead.
+     */
+    static boolean keepTarget(boolean hasTarget, boolean stillPlaceable, boolean inReach, int stuckTicks,
+                              boolean heavy) {
+        return hasTarget && stillPlaceable && inReach && !(heavy && stuckTicks >= STUCK_TICKS);
+    }
+
+    /** Whether a spot this far from the block's cell is one the search could have picked from here. */
+    static boolean inReach(int dx, int dy, int dz, boolean heavy) {
+        boolean level = heavy ? dy == 0 || dy == -1 : Math.abs(dy) <= 1;
+        return level && Math.abs(dx) <= SEARCH_RADIUS && Math.abs(dz) <= SEARCH_RADIUS && (dx != 0 || dz != 0);
     }
 
     /** Ice and anything as slick (friction above 0.9) lets a thrown block slide. */
@@ -383,23 +475,43 @@ public final class Settle {
     }
 
     /**
-     * Moves the block toward the nearest spot within reach that would hold it; false if there is none.
-     * Light blocks hop (and can hop up a step); heavy blocks slide along the ground (or off an edge).
+     * One tick of heading for a spot that holds the block, picked once and remembered; false if there
+     * is none within reach. It slides (y 0, just gravity) unless {@link #mustHop} says hop.
      */
-    private static boolean moveTowardSpace(ServerLevel level, FallingBlockEntity block, BlockPos here, boolean heavy) {
-        BlockPos target = nearestPlaceable(level, block.getBlockState(), here, heavy, block.getRandom());
-        if (target == null) {
-            return false;
-        }
+    private static boolean settleToward(ServerLevel level, FallingBlockEntity block, ThrownState state,
+                                        BlockPos here, boolean heavy) {
         Vec3 from = block.position();
+        int stuck = progressTicks(state.stuckTicks(), state.settleMoved(from.x, from.z));
+        BlockPos target = state.settleTarget();
+        boolean keep = target != null && keepTarget(true, canPlace(level, block.getBlockState(), target),
+                inReach(target.getX() - here.getX(), target.getY() - here.getY(), target.getZ() - here.getZ(), heavy),
+                stuck, heavy);
+        if (!keep) {
+            target = nearestPlaceable(level, block.getBlockState(), here, heavy, block.getRandom());
+            if (target == null) {
+                return false;
+            }
+            stuck = 0;
+        }
         Vec3 to = Vec3.atBottomCenterOf(target);
-        Vec3 direction = new Vec3(to.x - from.x, 0, to.z - from.z);
-        double up = heavy ? 0.0 : target.getY() > here.getY() ? 0.45 : 0.32;
-        double distance = direction.length();
-        Vec3 sideways = distance < 1.0E-4 ? Vec3.ZERO : direction.scale(Math.clamp(distance * 0.12, 0.1, 0.3) / distance);
-        // Aim a touch off the line, like a slide, so stuck blocks don't all retrace the same path.
-        Jitter.Flat push = Jitter.rotate(sideways.x, sideways.z, block.getRandom(), Jitter.MAX_ANGLE);
-        block.setDeltaMovement(push.x(), up, push.z());
+        if (mustHop(target.getY(), here.getY(), stuck, heavy)) {
+            // Today's small hop, aimed a touch off the line; then back to sliding.
+            Vec3 direction = new Vec3(to.x - from.x, 0, to.z - from.z);
+            double distance = direction.length();
+            Vec3 sideways = distance < 1.0E-4 ? Vec3.ZERO
+                    : direction.scale(Math.clamp(distance * 0.12, 0.1, 0.3) / distance);
+            Jitter.Flat push = Jitter.rotate(sideways.x, sideways.z, block.getRandom(), Jitter.MAX_ANGLE);
+            block.setDeltaMovement(push.x(), target.getY() > here.getY() ? STEP_HOP : HOP, push.z());
+            stuck = 0;
+        } else {
+            Jitter.Flat step = settleStep(from.x, from.z, to.x, to.z);
+            if (stuck > 0) {
+                // Barely moved last tick: a tiny turn to work it off whatever it is caught on.
+                step = Jitter.rotate(step.x(), step.z(), block.getRandom(), Jitter.MAX_ANGLE);
+            }
+            block.setDeltaMovement(step.x(), 0.0, step.z());
+        }
+        state.settle(target, from.x, from.z, stuck);
         tellPlayers(block);
         return true;
     }
