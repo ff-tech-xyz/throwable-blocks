@@ -19,20 +19,28 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@code config/throwable-blocks.json}: whether throwing needs sneaking, and which blocks can be
- * thrown. Read once when the server has started (every mod's blocks are registered by then). A
+ * {@code config/throwable-blocks.json}: whether throwing needs sneaking, how thrown TNT behaves, and
+ * which blocks can be thrown. Read once when the server has started (every mod's blocks are registered by then). A
  * missing file is written with the defaults; a broken one is left alone and the defaults are used.
  */
-public record Config(boolean sneakToThrow, List<String> throwableBlocks) {
+public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean disableTntFuse,
+                     boolean tntExplodeOnImpact) {
     public static final String FILE = "throwable-blocks.json";
     static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
     private static final String SNEAK = "sneakToThrow";
     private static final String BLOCKS = "throwableBlocks";
+    private static final String NO_FUSE = "disableTntFuse";
+    private static final String IMPACT = "tntExplodeOnImpact";
 
     private static volatile @Nullable Config current;
 
     public Config {
         throwableBlocks = List.copyOf(throwableBlocks);
+    }
+
+    /** The TNT options at their defaults: no fuse in flight, explodes on impact. */
+    public Config(boolean sneakToThrow, List<String> throwableBlocks) {
+        this(sneakToThrow, throwableBlocks, true, true);
     }
 
     /** The loaded config, or null before the server has started. */
@@ -47,7 +55,7 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks) {
         current = config;
     }
 
-    /** Plain right-click throws, and the 33 built-in blocks, in their table order. */
+    /** Plain right-click throws, TNT with no fuse that explodes on impact, and the 33 built-in blocks in table order. */
     static Config defaults() {
         List<String> ids = new ArrayList<>();
         Throwables.defaultKinds().keySet().forEach(path -> ids.add("minecraft:" + path));
@@ -66,14 +74,9 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks) {
             throw new IllegalArgumentException("expected a JSON object at the top");
         }
         JsonObject object = root.getAsJsonObject();
-        boolean sneak = false;
-        if (object.has(SNEAK)) {
-            JsonElement value = object.get(SNEAK);
-            if (!(value instanceof JsonPrimitive primitive) || !primitive.isBoolean()) {
-                throw new IllegalArgumentException(SNEAK + " must be true or false");
-            }
-            sneak = primitive.getAsBoolean();
-        }
+        boolean sneak = bool(object, SNEAK, false);
+        boolean noFuse = bool(object, NO_FUSE, true);
+        boolean impact = bool(object, IMPACT, true);
         List<String> blocks = defaults().throwableBlocks();
         if (object.has(BLOCKS)) {
             JsonElement value = object.get(BLOCKS);
@@ -88,13 +91,26 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks) {
                 blocks.add(primitive.getAsString());
             }
         }
-        return new Config(sneak, blocks);
+        return new Config(sneak, blocks, noFuse, impact);
+    }
+
+    /** A true/false key; missing takes {@code fallback}, anything else isn't valid. */
+    private static boolean bool(JsonObject object, String key, boolean fallback) {
+        if (!object.has(key)) {
+            return fallback;
+        }
+        if (!(object.get(key) instanceof JsonPrimitive primitive) || !primitive.isBoolean()) {
+            throw new IllegalArgumentException(key + " must be true or false");
+        }
+        return primitive.getAsBoolean();
     }
 
     /** Pretty-printed, one block id per line. */
     String toJson() {
         JsonObject object = new JsonObject();
         object.addProperty(SNEAK, sneakToThrow);
+        object.addProperty(NO_FUSE, disableTntFuse);
+        object.addProperty(IMPACT, tntExplodeOnImpact);
         JsonArray blocks = new JsonArray();
         throwableBlocks.forEach(blocks::add);
         object.add(BLOCKS, blocks);

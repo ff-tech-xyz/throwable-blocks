@@ -7,12 +7,16 @@ import java.util.UUID;
 
 /**
  * What a thrown block remembers while it flies: who threw it, whether it has already hit someone,
- * how much light it gives off (0 = none), where its light block is, the display drawing it (dripstone), and whether it just tapped a wall. Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
+ * how much light it gives off (0 = none), where its light block is, the display drawing it (dripstone), whether it just tapped a wall,
+ * and for primed TNT how its fuse and impact work. Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
  * carries on as a normal falling block.
  */
 public final class ThrownState {
     private final UUID owner;
     private final int lightLevel;
+    /** How a thrown primed TNT behaves; null for anything else. */
+    @Nullable
+    private final Thrower.TntMode tntMode;
     private boolean hit;
     /** It tapped a wall last tick: its sideways speed is zeroed on the next move. */
     private boolean wallBounced;
@@ -23,8 +27,18 @@ public final class ThrownState {
     private ThrowDisplay.Shown display;
 
     public ThrownState(UUID owner, int lightLevel) {
+        this(owner, lightLevel, null);
+    }
+
+    public ThrownState(UUID owner, int lightLevel, @Nullable Thrower.TntMode tntMode) {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.lightLevel = lightLevel;
+        this.tntMode = tntMode;
+    }
+
+    @Nullable
+    public Thrower.TntMode tntMode() {
+        return tntMode;
     }
 
     public UUID owner() {

@@ -134,6 +134,59 @@ final class ConfigTest {
         assertNull(Throwables.throwable(Blocks.GRAVEL));
     }
 
+    // --- TNT options ---
+
+    @Test
+    void tntOptionsDefaultToNoFuseAndImpact() {
+        Config defaults = Config.defaults();
+        assertTrue(defaults.disableTntFuse());
+        assertTrue(defaults.tntExplodeOnImpact());
+        Config parsed = Config.parse("{}");
+        assertTrue(parsed.disableTntFuse(), "missing key takes the default");
+        assertTrue(parsed.tntExplodeOnImpact(), "missing key takes the default");
+        assertTrue(Config.parse("{\"tntExplodeOnImpact\": false}").disableTntFuse());
+        assertTrue(Config.parse("{\"disableTntFuse\": false}").tntExplodeOnImpact());
+    }
+
+    @Test
+    void allFourTntCombinationsAreRead() {
+        for (boolean noFuse : new boolean[] {true, false}) {
+            for (boolean impact : new boolean[] {true, false}) {
+                Config config = Config.parse("{\"disableTntFuse\": " + noFuse + ", \"tntExplodeOnImpact\": " + impact
+                        + ", \"sneakToThrow\": true, \"throwableBlocks\": [\"minecraft:tnt\"]}");
+                assertEquals(new Config(true, List.of("minecraft:tnt"), noFuse, impact), config);
+                assertEquals(config, Config.parse(config.toJson()), "round trip " + noFuse + "/" + impact);
+            }
+        }
+    }
+
+    @Test
+    void wrongTntTypesFallBackToTheDefaults(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(Config.FILE);
+        for (String json : List.of("{\"disableTntFuse\": \"no\"}", "{\"disableTntFuse\": 0}",
+                "{\"tntExplodeOnImpact\": null}", "{\"tntExplodeOnImpact\": [true]}",
+                "{\"disableTntFuse\": false, \"tntExplodeOnImpact\": \"false\"}")) {
+            assertThrows(IllegalArgumentException.class, () -> Config.parse(json), json);
+            Files.writeString(file, json);
+            Config loaded = Config.load(file);
+            assertTrue(loaded.disableTntFuse(), json);
+            assertTrue(loaded.tntExplodeOnImpact(), json);
+            assertEquals(json, Files.readString(file), "left alone");
+        }
+    }
+
+    @Test
+    void toJsonAndAFreshFileHoldBothTntKeys(@TempDir Path dir) throws IOException {
+        String json = new Config(false, List.of(), false, true).toJson();
+        assertTrue(json.contains("\"disableTntFuse\": false"), json);
+        assertTrue(json.contains("\"tntExplodeOnImpact\": true"), json);
+        Path file = dir.resolve(Config.FILE);
+        Config.load(file);
+        String fresh = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(fresh.contains("\"disableTntFuse\": true"), fresh);
+        assertTrue(fresh.contains("\"tntExplodeOnImpact\": true"), fresh);
+    }
+
     @Test
     void currentIsTheConfigInUse() {
         Config config = new Config(true, List.of("minecraft:sand"));

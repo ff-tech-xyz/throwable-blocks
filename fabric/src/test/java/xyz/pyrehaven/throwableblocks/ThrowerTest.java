@@ -36,6 +36,33 @@ final class ThrowerTest {
     }
 
     @Test
+    void theTntSwitchesPickTheMode() {
+        assertEquals(Thrower.TntMode.HELD_FUSE_IMPACT, Thrower.tntMode(true, true));
+        assertEquals(Thrower.TntMode.FUSE_AND_IMPACT, Thrower.tntMode(false, true));
+        assertEquals(Thrower.TntMode.FUSE_ONLY, Thrower.tntMode(false, false));
+        assertEquals(Thrower.TntMode.PLAIN_BLOCK, Thrower.tntMode(true, false));
+        Config defaults = Config.defaults();
+        assertEquals(Thrower.TntMode.HELD_FUSE_IMPACT,
+                Thrower.tntMode(defaults.disableTntFuse(), defaults.tntExplodeOnImpact()), "the default");
+    }
+
+    @Test
+    void whatEachTntModeDoes() {
+        assertTrue(Thrower.TntMode.HELD_FUSE_IMPACT.primed());
+        assertTrue(Thrower.TntMode.HELD_FUSE_IMPACT.explodesOnImpact());
+        assertTrue(Thrower.TntMode.HELD_FUSE_IMPACT.fuseHeld());
+        assertTrue(Thrower.TntMode.FUSE_AND_IMPACT.primed());
+        assertTrue(Thrower.TntMode.FUSE_AND_IMPACT.explodesOnImpact());
+        assertFalse(Thrower.TntMode.FUSE_AND_IMPACT.fuseHeld());
+        assertTrue(Thrower.TntMode.FUSE_ONLY.primed());
+        assertFalse(Thrower.TntMode.FUSE_ONLY.explodesOnImpact(), "no impact or entity-hit trigger");
+        assertFalse(Thrower.TntMode.FUSE_ONLY.fuseHeld());
+        assertFalse(Thrower.TntMode.PLAIN_BLOCK.primed(), "a plain falling TNT block");
+        assertFalse(Thrower.TntMode.PLAIN_BLOCK.explodesOnImpact());
+        assertFalse(Thrower.TntMode.PLAIN_BLOCK.fuseHeld());
+    }
+
+    @Test
     void thrownDripstoneIsATipPointingDown() {
         BlockState flying = Thrower.fallingState(Blocks.POINTED_DRIPSTONE);
         assertTrue(flying.is(Blocks.POINTED_DRIPSTONE));

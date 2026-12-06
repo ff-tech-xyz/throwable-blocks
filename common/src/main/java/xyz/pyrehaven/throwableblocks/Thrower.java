@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
 /**
@@ -33,10 +34,45 @@ public final class Thrower {
     private static final double HALF_HEIGHT = 0.49;
     /** Vanilla item cooldown after a throw (0.5 s). */
     static final int COOLDOWN_TICKS = 10;
-    /** Fallback fuse for thrown TNT that never touches anything (4 s). */
+    /** Thrown TNT's fuse (4 s, vanilla's): the fallback with impact on, the only trigger with impact off. */
     static final int TNT_FUSE_TICKS = 80;
 
+    /** How a thrown TNT item behaves, from the config's disableTntFuse and tntExplodeOnImpact. */
+    public enum TntMode {
+        /** Primed, explodes on impact; the fuse is held in flight and never runs out. */
+        HELD_FUSE_IMPACT,
+        /** Primed, explodes on impact or when the 4 s fuse runs out. */
+        FUSE_AND_IMPACT,
+        /** Vanilla primed TNT: flies, lands and rolls, explodes only when the 4 s fuse runs out. */
+        FUSE_ONLY,
+        /** Not primed at all: flies and lands like any plain block and is placed as a TNT block. */
+        PLAIN_BLOCK;
+
+        /** Primed TNT (any mode but a plain block). */
+        public boolean primed() {
+            return this != PLAIN_BLOCK;
+        }
+
+        /** Touching anything or hitting someone sets it off. */
+        public boolean explodesOnImpact() {
+            return this == HELD_FUSE_IMPACT || this == FUSE_AND_IMPACT;
+        }
+
+        /** The fuse never counts down in flight. */
+        public boolean fuseHeld() {
+            return this == HELD_FUSE_IMPACT;
+        }
+    }
+
     private Thrower() {}
+
+    /** Which way thrown TNT behaves for the two config switches. */
+    static TntMode tntMode(boolean disableFuse, boolean explodeOnImpact) {
+        if (explodeOnImpact) {
+            return disableFuse ? TntMode.HELD_FUSE_IMPACT : TntMode.FUSE_AND_IMPACT;
+        }
+        return disableFuse ? TntMode.PLAIN_BLOCK : TntMode.FUSE_ONLY;
+    }
 
     /**
      * Right-click the air throws (only with sneaking if the config's sneakToThrow is on). Aiming at
@@ -61,7 +97,9 @@ public final class Thrower {
         }
 
         ServerLevel level = player.level();
-        Entity thrown = create(level, player, block, kind);
+        TntMode tntMode = block instanceof TntBlock
+                ? tntMode(config.disableTntFuse(), config.tntExplodeOnImpact()) : null;
+        Entity thrown = create(level, player, block, kind, tntMode);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
         }
@@ -69,7 +107,8 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(block));
+        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(block),
+                thrown instanceof PrimedTnt ? tntMode : null);
         ((ThrownEntity) thrown).throwableBlocks$setThrown(state);
         if (thrown instanceof FallingBlockEntity falling) {
             // Before the falling block is added, so its spawn packet already hides it behind the display.
@@ -95,10 +134,11 @@ public final class Thrower {
         return stack.has(DataComponents.BLOCK_ENTITY_DATA) || stack.has(DataComponents.CONTAINER);
     }
 
-    private static Entity create(
-            ServerLevel level, ServerPlayer player, Block block, Throwables.Kind kind) {
+    /** {@code tntMode} is null for anything but TNT; TNT as a plain block flies like any other block. */
+    private static Entity create(ServerLevel level, ServerPlayer player, Block block, Throwables.Kind kind,
+                                 @Nullable TntMode tntMode) {
         Vec3 eyes = player.getEyePosition();
-        if (block instanceof TntBlock) {
+        if (tntMode != null && tntMode.primed()) {
             PrimedTnt tnt = new PrimedTnt(level, eyes.x, eyes.y, eyes.z, player);
             tnt.setFuse(TNT_FUSE_TICKS);
             return tnt;
