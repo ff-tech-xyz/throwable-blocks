@@ -4,6 +4,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Turns a thrown block to its flight, once, before it is spawned (so the spawn packet, the display
@@ -16,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
  *   hoppers without up; spikes' up/down {@code vertical_direction}): the allowed direction closest
  *   to the flight.</li>
  * </ul>
+ * {@link #pointable}, {@link #base} and {@link #pointing} tell the display what to rotate.
  * Any other property, waterlogged included, is left as it is. A tie keeps the current value.
  */
 public final class Orient {
@@ -43,6 +45,38 @@ public final class Orient {
             }
         }
         return turned;
+    }
+
+    /** The state with every direction pointing up and every axis vertical, where the block allows it: the pose a display is rotated from. */
+    public static BlockState base(BlockState state) {
+        BlockState based = state;
+        for (Property<?> property : state.getProperties()) {
+            if (property.getValueClass() == Direction.class && property.getPossibleValues().contains(Direction.UP)) {
+                based = with(based, Orient.<Direction>cast(property), Direction.UP);
+            } else if (property.getValueClass() == Direction.Axis.class && property.getName().equals(AXIS)
+                    && property.getPossibleValues().contains(Direction.Axis.Y)) {
+                based = with(based, Orient.<Direction.Axis>cast(property), Direction.Axis.Y);
+            }
+        }
+        return based;
+    }
+
+    /** The way this state points (its first direction property, or the positive end of its axis); null if it has neither. */
+    @Nullable
+    public static Direction pointing(BlockState state) {
+        for (Property<?> property : state.getProperties()) {
+            if (property.getValueClass() == Direction.class) {
+                return (Direction) state.getValue(property);
+            } else if (property.getValueClass() == Direction.Axis.class && property.getName().equals(AXIS)) {
+                return Direction.fromAxisAndDirection((Direction.Axis) state.getValue(property), Direction.AxisDirection.POSITIVE);
+            }
+        }
+        return null;
+    }
+
+    /** Whether the block has a direction or axis to turn: anything {@link #toFlight} can change. */
+    public static boolean pointable(BlockState state) {
+        return pointing(state) != null;
     }
 
     /** The allowed direction with the largest dot product with the flight (x, y, z is a unit vector). */

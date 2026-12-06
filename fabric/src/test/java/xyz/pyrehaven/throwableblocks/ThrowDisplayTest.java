@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,12 +53,15 @@ final class ThrowDisplayTest {
     }
 
     @Test
-    void onlyBlocksWithAPerColumnOffsetGetADisplay() {
+    void offsetBlocksAndPointableBlocksGetADisplay() {
         assertTrue(ThrowDisplay.wanted(Blocks.POINTED_DRIPSTONE.defaultBlockState()));
         assertTrue(ThrowDisplay.wanted(flying(Blocks.POINTED_DRIPSTONE, new Vec3(0.3, 0.2, 0.9))));
         assertTrue(ThrowDisplay.wanted(Blocks.POPPY.defaultBlockState()), "flowers are offset too");
-        for (Block block : List.of(Blocks.SAND, Blocks.TNT, Blocks.ANVIL, Blocks.OAK_LOG, Blocks.GLOWSTONE,
-                Blocks.SLIME_BLOCK, Blocks.GRAVEL)) {
+        for (Block block : List.of(Blocks.END_ROD, Blocks.OAK_LOG, Blocks.ANVIL, Blocks.OBSERVER, Blocks.IRON_CHAIN)) {
+            assertTrue(ThrowDisplay.wanted(block.defaultBlockState()), block + " points, so it turns");
+        }
+        for (Block block : List.of(Blocks.SAND, Blocks.TNT, Blocks.GLOWSTONE, Blocks.SLIME_BLOCK, Blocks.HONEY_BLOCK,
+                Blocks.GRAVEL)) {
             assertFalse(ThrowDisplay.wanted(flying(block, new Vec3(0.3, 0.2, 0.9))), block.toString());
         }
     }
@@ -73,9 +79,10 @@ final class ThrowDisplayTest {
         // A state without waterlogged is shown exactly as it flies.
         BlockState poppy = Blocks.POPPY.defaultBlockState();
         assertSame(poppy, ThrowDisplay.shownState(poppy));
-        assertEquals(-0.5F, ThrowDisplay.TRANSLATION.x());
-        assertEquals(0.0F, ThrowDisplay.TRANSLATION.y());
-        assertEquals(-0.5F, ThrowDisplay.TRANSLATION.z());
+        Vector3f still = ThrowDisplay.translationFor(new Quaternionf());
+        assertEquals(-0.5F, still.x(), 1e-6F);
+        assertEquals(0.0F, still.y(), 1e-6F);
+        assertEquals(-0.5F, still.z(), 1e-6F);
         assertEquals("throwableblocks_display", ThrowDisplay.TAG);
         assertTrue(ThrowDisplay.TELEPORT_TICKS >= 1 && ThrowDisplay.TELEPORT_TICKS <= 3);
     }
@@ -95,6 +102,62 @@ final class ThrowDisplayTest {
                 }
             }
         }
+    }
+
+    private static final Vector3f UP = new Vector3f(0, 1, 0);
+
+    private static Vector3f turned(Vector3f pointing, Vec3 velocity) {
+        return new Vector3f(pointing).rotate(ThrowDisplay.rotationFor(pointing, velocity, new Quaternionf()));
+    }
+
+    private static void assertPoints(Vector3f expected, Vector3f actual) {
+        assertEquals(expected.x(), actual.x(), 1e-5F, actual.toString());
+        assertEquals(expected.y(), actual.y(), 1e-5F, actual.toString());
+        assertEquals(expected.z(), actual.z(), 1e-5F, actual.toString());
+    }
+
+    @Test
+    void theRotationTurnsTheBasePoseOntoTheVelocity() {
+        assertPoints(UP, turned(UP, new Vec3(0, 0.7, 0)));
+        assertPoints(new Vector3f(0, -1, 0), turned(UP, new Vec3(0, -0.4, 0)));
+        assertPoints(new Vector3f(1, 0, 0), turned(UP, new Vec3(1.2, 0, 0)));
+        assertPoints(new Vector3f(0, 0, -1), turned(UP, new Vec3(0, 0, -0.3)));
+        float diagonal = (float) Math.sqrt(0.5);
+        assertPoints(new Vector3f(diagonal, -diagonal, 0), turned(UP, new Vec3(0.8, -0.8, 0)));
+        assertPoints(new Vector3f(0, diagonal, diagonal), turned(UP, new Vec3(0, 0.5, 0.5)));
+        // A horizontal base (an anvil facing north) turns the same way.
+        assertPoints(new Vector3f(0, -1, 0), turned(new Vector3f(0, 0, -1), new Vec3(0, -1, 0)));
+        assertPoints(new Vector3f(0, 0, 1), turned(new Vector3f(0, 0, -1), new Vec3(0, 0, 0.5)));
+        // Rotations are unit quaternions.
+        Quaternionf q = ThrowDisplay.rotationFor(UP, new Vec3(0.3, -0.9, 0.2), new Quaternionf());
+        assertEquals(1.0F, q.x() * q.x() + q.y() * q.y() + q.z() * q.z() + q.w() * q.w(), 1e-5F);
+    }
+
+    @Test
+    void aNearlyStillBlockKeepsItsLastRotation() {
+        Quaternionf last = new Quaternionf().rotateX(0.7F);
+        assertSame(last, ThrowDisplay.rotationFor(UP, Vec3.ZERO, last));
+        assertSame(last, ThrowDisplay.rotationFor(UP, new Vec3(0.004, -0.004, 0), last));
+        assertNotSame(last, ThrowDisplay.rotationFor(UP, new Vec3(0.2, 0, 0), last));
+    }
+
+    @Test
+    void theBlockCentreStaysOnTheEntityWhateverTheRotation() {
+        for (Vec3 velocity : List.of(new Vec3(0, 1, 0), new Vec3(0, -1, 0), new Vec3(1, 0, 0), new Vec3(1, -1, 0),
+                new Vec3(-0.3, -0.9, 0.5), new Vec3(0, 0, 1))) {
+            Quaternionf rotation = ThrowDisplay.rotationFor(UP, velocity, new Quaternionf());
+            Vector3f centre = new Vector3f(0.5F, 0.5F, 0.5F).rotate(rotation).add(ThrowDisplay.translationFor(rotation));
+            assertPoints(new Vector3f(0, 0.5F, 0), centre);
+        }
+    }
+
+    @Test
+    void aTurnUnderADegreeIsNotSent() {
+        Quaternionf sent = new Quaternionf();
+        assertFalse(ThrowDisplay.turned(sent, new Quaternionf().rotateX((float) Math.toRadians(0.5))));
+        assertTrue(ThrowDisplay.turned(sent, new Quaternionf().rotateX((float) Math.toRadians(1.5))));
+        assertFalse(ThrowDisplay.turned(sent, new Quaternionf(sent).mul(new Quaternionf(0, 0, 0, -1))), "q and -q are the same turn");
+        assertTrue(ThrowDisplay.TURN_TICKS >= 1 && ThrowDisplay.TURN_TICKS <= 3);
     }
 
     private static BlockState flying(Block block, Vec3 flight) {

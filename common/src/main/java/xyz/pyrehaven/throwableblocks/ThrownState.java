@@ -35,6 +35,10 @@ public final class ThrownState {
     /** The block_display drawing it instead of the falling block (blocks with a per-column model offset only). */
     @Nullable
     private ThrowDisplay.Shown display;
+    /** For a pointable block: the way its displayed (base) pose points, and the rotation last sent to the display. */
+    @Nullable
+    private org.joml.Vector3fc pointing;
+    private org.joml.Quaternionf sentRotation = new org.joml.Quaternionf();
 
     public ThrownState(UUID owner, int lightLevel) {
         this(owner, lightLevel, null);
@@ -79,6 +83,20 @@ public final class ThrownState {
 
     void setDisplay(@Nullable ThrowDisplay.Shown display) {
         this.display = display;
+    }
+
+    @Nullable
+    org.joml.Vector3fc pointing() {
+        return pointing;
+    }
+
+    org.joml.Quaternionf sentRotation() {
+        return sentRotation;
+    }
+
+    void setPointing(@Nullable org.joml.Vector3fc pointing, org.joml.Quaternionf sentRotation) {
+        this.pointing = pointing;
+        this.sentRotation = sentRotation;
     }
 
     boolean wallBounced() {

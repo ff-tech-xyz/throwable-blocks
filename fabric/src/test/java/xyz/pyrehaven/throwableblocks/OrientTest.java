@@ -192,4 +192,51 @@ final class OrientTest {
         }
         throw new AssertionError("no facing on " + state);
     }
+
+    @Test
+    void pointableMeansADirectionOrAxisProperty() {
+        for (Block block : List.of(Blocks.END_ROD, Blocks.POINTED_DRIPSTONE, Blocks.OAK_LOG, Blocks.ANVIL, Blocks.OBSERVER,
+                Blocks.IRON_CHAIN, Blocks.FURNACE, Blocks.HOPPER)) {
+            assertTrue(Orient.pointable(block.defaultBlockState()), block.toString());
+        }
+        for (Block block : List.of(Blocks.SAND, Blocks.GRAVEL, Blocks.GLOWSTONE, Blocks.HONEY_BLOCK, Blocks.SLIME_BLOCK, Blocks.TNT)) {
+            assertFalse(Orient.pointable(block.defaultBlockState()), block.toString());
+        }
+    }
+
+    @Test
+    void theBasePoseFacesUpOrStandsOnTheVerticalAxisWhereAllowed() {
+        BlockState rod = Orient.base(Orient.toFlight(Blocks.END_ROD.defaultBlockState(), EAST));
+        assertEquals(Direction.UP, rod.getValue(BlockStateProperties.FACING));
+        assertEquals(Direction.UP, Orient.pointing(rod));
+        BlockState log = Orient.base(Orient.toFlight(Blocks.OAK_LOG.defaultBlockState(), EAST));
+        assertEquals(Direction.Axis.Y, log.getValue(BlockStateProperties.AXIS));
+        assertEquals(Direction.UP, Orient.pointing(log));
+        BlockState spike = Orient.base(Orient.toFlight(Blocks.POINTED_DRIPSTONE.defaultBlockState(), DOWN));
+        assertEquals(Direction.UP, spike.getValue(BlockStateProperties.VERTICAL_DIRECTION));
+        // Horizontal-only facings (anvils) have no up: the base keeps the block's own side, and that is what it points along.
+        BlockState anvil = Orient.base(Blocks.ANVIL.defaultBlockState());
+        assertEquals(Blocks.ANVIL.defaultBlockState(), anvil);
+        assertEquals(anvil.getValue(BlockStateProperties.HORIZONTAL_FACING), Orient.pointing(anvil));
+        // A horizontal-only axis keeps its own axis.
+        BlockState portal = Blocks.NETHER_PORTAL.defaultBlockState();
+        assertSame(portal, Orient.base(portal));
+        // Blocks that don't point are untouched.
+        BlockState sand = Blocks.SAND.defaultBlockState();
+        assertSame(sand, Orient.base(sand));
+        assertEquals(null, Orient.pointing(sand));
+    }
+
+    @Test
+    void itLandsFacingTheWayItWasLastMoving() {
+        BlockState rod = Blocks.END_ROD.defaultBlockState();
+        assertEquals(Direction.DOWN, Orient.toFlight(rod, new Vec3(0.3, -0.9, 0)).getValue(BlockStateProperties.FACING));
+        assertEquals(Direction.EAST, Orient.toFlight(rod, new Vec3(1, -0.1, 0)).getValue(BlockStateProperties.FACING));
+        BlockState log = Blocks.OAK_LOG.defaultBlockState();
+        assertEquals(Direction.Axis.Y, Orient.toFlight(log, new Vec3(0.3, -0.9, 0)).getValue(BlockStateProperties.AXIS));
+        assertEquals(Direction.Axis.X, Orient.toFlight(log, new Vec3(1, -0.1, 0)).getValue(BlockStateProperties.AXIS));
+        // Turned from the base pose, a steeper and steeper fall ends pointing down.
+        BlockState up = Orient.base(rod);
+        assertEquals(Direction.DOWN, Orient.toFlight(up, new Vec3(0.5, -1.2, 0.1)).getValue(BlockStateProperties.FACING));
+    }
 }

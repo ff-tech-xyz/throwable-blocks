@@ -3,6 +3,7 @@ package xyz.pyrehaven.throwableblocks;
 import com.mojang.math.Transformation;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -13,6 +14,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -40,8 +42,6 @@ import java.util.Set;
 public final class ThrowDisplay {
     /** Scoreboard tag on every display, so they are easy to find (and clean up by hand) in game. */
     public static final String TAG = "throwableblocks_display";
-    /** Block displays draw from their corner; this centres the block on the falling block's bottom centre. */
-    static final Vector3fc TRANSLATION = new Vector3f(-0.5F, 0.0F, -0.5F);
     /** Ticks the client takes to glide to each new position (the display's teleport_duration). */
     static final int TELEPORT_TICKS = 2;
     /** Displays that currently follow a thrown block, for the unload/stop sweeps. Server thread only. */
@@ -62,9 +62,50 @@ public final class ThrowDisplay {
         void remove();
     }
 
-    /** Only a thrown block whose model the client offsets per block column gets a display. */
+    /** Fastest a block may be turned: less than this many degrees from the last sent rotation is not worth a packet. */
+    static final double MIN_TURN_DEGREES = 1.0;
+    /** Slower than this (blocks per tick) a block has no heading: it keeps its last rotation. */
+    static final double MIN_SPEED = 0.01;
+    /** Ticks the client takes to turn to each new rotation (the display's interpolation_duration). */
+    static final int TURN_TICKS = 2;
+
+    /** A thrown block gets a display if its model is offset per block column, or it points somewhere and so turns in flight. */
     static boolean wanted(BlockState flying) {
-        return flying.hasOffsetFunction();
+        return flying.hasOffsetFunction() || Orient.pointable(flying);
+    }
+
+    /** The rotation that turns the base pointing direction onto the velocity; {@code last} when it is nearly still. */
+    static Quaternionf rotationFor(Vector3fc pointing, Vec3 velocity, Quaternionf last) {
+        double length = velocity.length();
+        if (length < MIN_SPEED) {
+            return last;
+        }
+        Vector3f to = new Vector3f((float) (velocity.x / length), (float) (velocity.y / length), (float) (velocity.z / length));
+        if (pointing.dot(to) < -0.99999F) {
+            // Pointing exactly away: any half turn will do, about a stable axis.
+            Vector3f axis = pointing.cross(new Vector3f(1.0F, 0.0F, 0.0F), new Vector3f());
+            if (axis.lengthSquared() < 1.0E-6F) {
+                axis = pointing.cross(new Vector3f(0.0F, 0.0F, 1.0F), new Vector3f());
+            }
+            return new Quaternionf().fromAxisAngleRad(axis.normalize(), (float) Math.PI);
+        }
+        return new Quaternionf().rotationTo(pointing, to);
+    }
+
+    /** Where to put the display so that turning it by {@code rotation} keeps the block's centre on the entity's (it doesn't orbit). */
+    static Vector3f translationFor(Quaternionf rotation) {
+        Vector3f centre = new Vector3f(0.5F, 0.5F, 0.5F).rotate(rotation);
+        return new Vector3f(0.0F, 0.5F, 0.0F).sub(centre);
+    }
+
+    /** Whether the new rotation differs enough from the last sent one to send it. */
+    static boolean turned(Quaternionf sent, Quaternionf now) {
+        double dot = Math.min(1.0, Math.abs(sent.dot(now)));
+        return Math.toDegrees(2.0 * Math.acos(dot)) > MIN_TURN_DEGREES;
+    }
+
+    private static Transformation pose(Quaternionf rotation) {
+        return new Transformation(translationFor(rotation), rotation, new Vector3f(1.0F, 1.0F, 1.0F), new Quaternionf());
     }
 
     /** What the display shows: the thrown block as it flies, never waterlogged. */
@@ -101,10 +142,18 @@ public final class ThrowDisplay {
         if (!(type.create(level, EntitySpawnReason.TRIGGERED) instanceof Display.BlockDisplay display)) {
             return;
         }
-        ((BlockDisplayInvoker) display).throwableBlocks$setBlockState(shownState(flying));
-        ((DisplayInvoker) display).throwableBlocks$setTransformation(
-                new Transformation(TRANSLATION, new Quaternionf(), new Vector3f(1.0F, 1.0F, 1.0F), new Quaternionf()));
+        // A pointable block is drawn in its base pose and rotated onto its velocity; any other keeps its own state.
+        BlockState base = Orient.base(flying);
+        Direction pointing = Orient.pointing(base);
+        Vector3fc axis = pointing == null ? null
+                : new Vector3f(pointing.getStepX(), pointing.getStepY(), pointing.getStepZ());
+        Quaternionf rotation = axis == null ? new Quaternionf() : rotationFor(axis, falling.getDeltaMovement(), new Quaternionf());
+        ((BlockDisplayInvoker) display).throwableBlocks$setBlockState(shownState(base));
+        ((DisplayInvoker) display).throwableBlocks$setTransformation(pose(rotation));
         ((DisplayInvoker) display).throwableBlocks$setPosRotInterpolationDuration(TELEPORT_TICKS);
+        ((DisplayInvoker) display).throwableBlocks$setTransformationInterpolationDuration(TURN_TICKS);
+        ((DisplayInvoker) display).throwableBlocks$setTransformationInterpolationDelay(0);
+        state.setPointing(axis, rotation);
         // View range 1.0, no shadow and no glow are already the display defaults.
         display.addTag(TAG);
         display.setPos(falling.getX(), falling.getY(), falling.getZ());
@@ -137,6 +186,20 @@ public final class ThrowDisplay {
             return;
         }
         shown.display().setPos(entity.getX(), entity.getY(), entity.getZ());
+        turn(entity, shown.display(), state);
+    }
+
+    /** Turns a pointable block's display toward where the block is going (once it has turned a degree), at most once a tick. */
+    private static void turn(Entity entity, Display.BlockDisplay display, ThrownState state) {
+        Vector3fc pointing = state.pointing();
+        if (pointing == null) {
+            return;
+        }
+        Quaternionf rotation = rotationFor(pointing, entity.getDeltaMovement(), state.sentRotation());
+        if (turned(state.sentRotation(), rotation)) {
+            ((DisplayInvoker) display).throwableBlocks$setTransformation(pose(rotation));
+            state.setPointing(pointing, rotation);
+        }
     }
 
     /** Called at the start of a display's tick: one left behind by its falling block removes itself. */
