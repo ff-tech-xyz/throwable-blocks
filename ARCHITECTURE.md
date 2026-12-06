@@ -12,8 +12,8 @@ jar only uses game code present in every supported version. One small config fil
 is written with the defaults; a broken one is logged and left alone, and the defaults are used.
 `sneakToThrow` (default false) makes throwing need sneaking. `disableTntFuse` and
 `tntExplodeOnImpact` (both default true) pick thrown TNT's `Thrower.TntMode`. `throwableBlocks` is the list of
-throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultIds()`: the special ids in
-`Throwables.specialKinds()` (anvils, slime, TNT, pointed dripstone) keep their own kind, any other
+throwable blocks, pre-filled with the 34 defaults in `Throwables.defaultIds()`: the special ids in
+`Throwables.specialKinds()` (anvils, slime, honey, TNT, pointed dripstone) keep their own kind, any other
 block gets a kind from its hardness; unknown ids are logged and skipped. Slime and honey stay
 hardcoded. Nothing is thrown before the config has loaded.
 
@@ -46,7 +46,14 @@ hardcoded. Nothing is thrown before the config has loaded.
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse
    (via `PrimedTntMixin`, only in the impact modes). In HELD_FUSE_IMPACT it first puts the fuse
    back to 80 so it never runs out, and at the 15 s limit removes the TNT and drops one TNT item.
-4. After vanilla moves it, `Settle` handles what it hit and sticks it to honey. A full bounce
+4. After vanilla moves it, `Settle` handles what it hit. First `Settle.impact`: shatter (dripstone, left
+   to vanilla's landing), then honey (`Settle.sticks`): on a real collision this tick, if the thrown
+   block is honey or it touches a honey face (any side, `touching` with the margin box), it stops dead
+   and `stick` places it in its own cell when `stickyPlaceable` (replaceable, not a moving piston, and
+   `canSurvive`; no "would keep falling" check, so it may hang unsupported). Honey beats slime both
+   ways and comes before every bounce, wall-tap, floor, ice, jitter and settle-slide rule. A gravity
+   block stuck unsupported then falls as a vanilla falling block (not prevented). If the cell can't
+   take it, the normal rules run. A full bounce
    (slime's 0.8 share) only when the thrown block or the face it hit is slime, never for heavy
    blocks. Any other wall: a tiny tap back (a fifth of the speed, at most `wallCap`: 0.25 block,
    down to 1/16 for heavy), remembered in `ThrownState` so the next tick drops all sideways speed and it falls
@@ -95,7 +102,7 @@ left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per
 common/src/main/java/xyz/pyrehaven/throwableblocks/
   ThrowableBlocks.java   start-up wiring (Registrar), config load at server start, use-item hook
   Config.java            config/throwable-blocks.json: sneakToThrow, TNT options, throwableBlocks; parse, write, load
-  Throwables.java        the 33 default blocks, special kinds, the table built from the config, weight from hardness, damage, light level, surface rules
+  Throwables.java        the 34 default blocks, special kinds, the table built from the config, weight from hardness, damage, light level, surface rules
   Thrower.java           leaves the hand: sneak gate, checks, TNT mode, launch, turn, spawn, sound, cooldown
   Orient.java            turns the thrown state to its flight (vertical_direction, axis, facing)
   Flight.java            hit a mob/player, TNT impact, held fuse, held-fuse timeout
