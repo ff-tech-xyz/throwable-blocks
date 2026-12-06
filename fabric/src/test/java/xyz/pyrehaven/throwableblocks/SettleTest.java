@@ -2,6 +2,8 @@ package xyz.pyrehaven.throwableblocks;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,8 +29,8 @@ final class SettleTest {
     void wallTapIsCappedAndGoesBackTheWayItCame() {
         for (double speed : new double[] {0.1, 0.5, 1.2, 3.0}) {
             for (double signed : new double[] {speed, -speed}) {
-                double light = Settle.wallBack(signed, false);
-                double heavy = Settle.wallBack(signed, true);
+                double light = Settle.wallBack(signed, Settle.WALL_BOUNCE);
+                double heavy = Settle.wallBack(signed, Settle.HEAVY_WALL_BOUNCE);
                 assertTrue(Math.abs(light) <= 0.25 + 1e-9, "light " + light + " at " + signed);
                 assertTrue(Math.abs(heavy) <= 0.0625 + 1e-9, "heavy " + heavy + " at " + signed);
                 assertTrue(light * signed < 0, "light goes back, " + light + " at " + signed);
@@ -36,32 +38,32 @@ final class SettleTest {
             }
         }
         // A fifth of the speed until the cap.
-        assertEquals(-0.02, Settle.wallBack(0.1, false), 1e-9);
-        assertEquals(0.1, Settle.wallBack(-0.5, false), 1e-9);
+        assertEquals(-0.02, Settle.wallBack(0.1, Settle.WALL_BOUNCE), 1e-9);
+        assertEquals(0.1, Settle.wallBack(-0.5, Settle.WALL_BOUNCE), 1e-9);
         // A fast throw hits exactly the cap.
-        assertEquals(-0.24, Settle.wallBack(1.2, false), 1e-12);
-        assertEquals(-0.25, Settle.wallBack(1.5, false), 1e-12);
-        assertEquals(0.25, Settle.wallBack(-3.0, false), 1e-12);
-        assertEquals(-1.0 / 16.0, Settle.wallBack(1.2, true), 1e-12);
-        assertEquals(1.0 / 16.0, Settle.wallBack(-3.0, true), 1e-12);
+        assertEquals(-0.24, Settle.wallBack(1.2, Settle.WALL_BOUNCE), 1e-12);
+        assertEquals(-0.25, Settle.wallBack(1.5, Settle.WALL_BOUNCE), 1e-12);
+        assertEquals(0.25, Settle.wallBack(-3.0, Settle.WALL_BOUNCE), 1e-12);
+        assertEquals(-1.0 / 16.0, Settle.wallBack(1.2, Settle.HEAVY_WALL_BOUNCE), 1e-12);
+        assertEquals(1.0 / 16.0, Settle.wallBack(-3.0, Settle.HEAVY_WALL_BOUNCE), 1e-12);
     }
 
     @Test
     void tinyWallTapsAreNone() {
-        assertEquals(0.0, Settle.wallBack(0.02, false));
-        assertEquals(0.0, Settle.wallBack(-0.024, true));
-        assertEquals(0.0, Settle.wallBack(0.0, false));
+        assertEquals(0.0, Settle.wallBack(0.02, Settle.WALL_BOUNCE));
+        assertEquals(0.0, Settle.wallBack(-0.024, Settle.HEAVY_WALL_BOUNCE));
+        assertEquals(0.0, Settle.wallBack(0.0, Settle.WALL_BOUNCE));
         // An anvil's tap is below the full-bounce threshold but still happens.
-        assertEquals(-0.03, Settle.wallBack(0.15, true), 1e-12);
+        assertEquals(-0.03, Settle.wallBack(0.15, Settle.HEAVY_WALL_BOUNCE), 1e-12);
     }
 
     @Test
     void anOrdinaryWallHitIsATapWithoutKick() {
-        Settle.AxisHit hit = Settle.axisHit(3.0, Settle.bounceShare(false, 0.0, 0.0), false, true);
+        Settle.AxisHit hit = Settle.axisHit(3.0, Settle.bounceShare(false, 0.0, 0.0), LIGHT, true);
         assertEquals(-0.25, hit.speed(), 1e-12);
         assertTrue(hit.wallTap());
         assertFalse(hit.kicks());
-        Settle.AxisHit anvilOnSlimeWall = Settle.axisHit(0.4, Settle.bounceShare(true, SLIME_SHARE, 0.0), true, true);
+        Settle.AxisHit anvilOnSlimeWall = Settle.axisHit(0.4, Settle.bounceShare(true, SLIME_SHARE, 0.0), HEAVY, true);
         assertEquals(-0.0625, anvilOnSlimeWall.speed(), 1e-12);
         assertTrue(anvilOnSlimeWall.wallTap());
     }
@@ -90,31 +92,31 @@ final class SettleTest {
         // A thrown slime block on stone, and sand hitting a slime face: slime's share.
         assertEquals(SLIME_SHARE, Settle.bounceShare(false, 0.0, SLIME_SHARE));
         assertEquals(SLIME_SHARE, Settle.bounceShare(false, SLIME_SHARE, 0.0));
-        Settle.AxisHit slime = Settle.axisHit(-0.8, Settle.bounceShare(false, 0.0, SLIME_SHARE), false, false);
+        Settle.AxisHit slime = Settle.axisHit(-0.8, Settle.bounceShare(false, 0.0, SLIME_SHARE), LIGHT, false);
         assertEquals(0.64, slime.speed(), 1e-9);
         assertTrue(slime.kicks());
         assertFalse(slime.wallTap());
-        Settle.AxisHit slimeWall = Settle.axisHit(1.0, SLIME_SHARE, false, true);
+        Settle.AxisHit slimeWall = Settle.axisHit(1.0, SLIME_SHARE, LIGHT, true);
         assertEquals(-0.8, slimeWall.speed(), 1e-9);
         assertFalse(slimeWall.wallTap(), "a slime wall is a full bounce, not a tap");
         // Sand on stone: ordinary, no bounce off the floor or ceiling.
         assertEquals(0.0, Settle.bounceShare(false, 0.0, 0.0));
-        Settle.AxisHit floor = Settle.axisHit(-0.8, 0.0, false, false);
+        Settle.AxisHit floor = Settle.axisHit(-0.8, 0.0, LIGHT, false);
         assertEquals(0.0, floor.speed());
         assertFalse(floor.kicks());
         assertFalse(floor.wallTap());
-        assertEquals(0.0, Settle.axisHit(0.5, 0.0, false, false).speed(), "ceiling");
+        assertEquals(0.0, Settle.axisHit(0.5, 0.0, LIGHT, false).speed(), "ceiling");
     }
 
     @Test
     void heavyNeverFullBounces() {
         assertEquals(0.0, Settle.bounceShare(true, SLIME_SHARE, 0.0));
         assertEquals(0.0, Settle.bounceShare(true, 0.0, SLIME_SHARE));
-        Settle.AxisHit anvilOnSlime = Settle.axisHit(-0.8, Settle.bounceShare(true, SLIME_SHARE, 0.0), true, false);
+        Settle.AxisHit anvilOnSlime = Settle.axisHit(-0.8, Settle.bounceShare(true, SLIME_SHARE, 0.0), HEAVY, false);
         assertEquals(0.0, anvilOnSlime.speed());
         assertFalse(anvilOnSlime.kicks());
         // Even a share passed in by mistake does nothing for a heavy block.
-        assertEquals(0.0, Settle.axisHit(-0.8, SLIME_SHARE, true, false).speed());
+        assertEquals(0.0, Settle.axisHit(-0.8, SLIME_SHARE, HEAVY, false).speed());
     }
 
     @Test
@@ -123,7 +125,7 @@ final class SettleTest {
         assertEquals(-0.8 * 0.8, Settle.bounceBack(0.8, 0.8), 1e-9);
         // Gravity alone (0.04 a tick) must never make a resting block bounce, even on slime.
         assertEquals(0.0, Settle.bounceBack(-0.04, 0.8));
-        assertFalse(Settle.axisHit(-0.04, 0.8, false, false).kicks());
+        assertFalse(Settle.axisHit(-0.04, 0.8, LIGHT, false).kicks());
     }
 
     // --- floors ---
@@ -140,9 +142,9 @@ final class SettleTest {
 
     @Test
     void offIceABlockStopsDeadOnTheFloor() {
-        for (Throwables.Weight weight : Throwables.Weight.values()) {
-            assertEquals(0.0, Settle.groundSpeed(LANDING_SPEED, STONE, weight), weight.name());
-            assertEquals(0.0, Settle.groundSpeed(LANDING_SPEED, SLIME, weight), weight.name());
+        for (Throwables.Weight weight : List.of(LIGHT, NORMAL, Throwables.Weight.fromHardness(2.0F), HEAVY)) {
+            assertEquals(0.0, Settle.groundSpeed(LANDING_SPEED, STONE, weight), weight.toString());
+            assertEquals(0.0, Settle.groundSpeed(LANDING_SPEED, SLIME, weight), weight.toString());
         }
         assertEquals(0.0, slide(LANDING_SPEED, STONE, LIGHT));
     }
@@ -292,13 +294,13 @@ final class SettleTest {
 
     @Test
     void reachMatchesTheSearch() {
-        assertTrue(Settle.inReach(2, 0, -2, false));
-        assertTrue(Settle.inReach(1, 1, 0, false), "light can go up a step");
-        assertTrue(Settle.inReach(0, -1, 1, true));
-        assertFalse(Settle.inReach(1, 1, 0, true), "heavy can't climb");
-        assertFalse(Settle.inReach(3, 0, 0, false));
-        assertFalse(Settle.inReach(0, -2, 1, false), "fell off a ledge");
-        assertFalse(Settle.inReach(0, 0, 0, false), "its own cell is never the spot");
+        assertTrue(Settle.inReach(2, 0, -2, true));
+        assertTrue(Settle.inReach(1, 1, 0, true), "light can go up a step");
+        assertTrue(Settle.inReach(0, -1, 1, false));
+        assertFalse(Settle.inReach(1, 1, 0, false), "heavy can't climb");
+        assertFalse(Settle.inReach(3, 0, 0, true));
+        assertFalse(Settle.inReach(0, -2, 1, true), "fell off a ledge");
+        assertFalse(Settle.inReach(0, 0, 0, true), "its own cell is never the spot");
     }
 
     @Test
@@ -323,6 +325,43 @@ final class SettleTest {
      * Distance covered on the ground after landing at {@code speed}, the way the game runs it: the
      * ground rule each tick, then air drag, then the next tick's move.
      */
+    @Test
+    void theWallTapCapShrinksWithWeight() {
+        assertEquals(0.25, Settle.wallCap(LIGHT), 1e-12);
+        assertEquals(0.25, Settle.wallCap(NORMAL), 1e-12);
+        assertEquals(0.15625, Settle.wallCap(new Throwables.Weight(2.25)), 1e-12);
+        assertEquals(0.0625, Settle.wallCap(HEAVY), 1e-12);
+        // An anvil taps back exactly as before, through the weight.
+        assertEquals(-1.0 / 16.0, Settle.axisHit(1.2, 0.0, HEAVY, true).speed(), 1e-12);
+        assertEquals(-0.25, Settle.axisHit(1.5, 0.0, LIGHT, true).speed(), 1e-12);
+        double previous = Double.POSITIVE_INFINITY;
+        for (double w = 1.0; w <= 3.0; w += 0.05) {
+            double cap = Settle.wallCap(new Throwables.Weight(w));
+            assertTrue(cap <= previous + 1e-12, "never grows with weight, at " + w);
+            previous = cap;
+        }
+    }
+
+    @Test
+    void hopsShrinkWithWeightAndHeavyNeverHops() {
+        assertEquals(1.0, Settle.hopScale(LIGHT), 1e-12);
+        assertEquals(0.75, Settle.hopScale(NORMAL), 1e-12);
+        assertEquals(0.375, Settle.hopScale(new Throwables.Weight(2.25)), 1e-12);
+        assertEquals(0.0, Settle.hopScale(HEAVY), 1e-12);
+        assertEquals(Settle.HOP, Settle.hopSpeed(false, LIGHT), 1e-12);
+        assertEquals(Settle.STEP_HOP, Settle.hopSpeed(true, LIGHT), 1e-12);
+        assertEquals(0.75 * Settle.HOP, Settle.hopSpeed(false, NORMAL), 1e-12);
+        assertEquals(0.0, Settle.hopSpeed(true, HEAVY), 1e-12);
+        // Sand and gravel still get up a step; anything too heavy to hop that high doesn't look up.
+        assertTrue(Settle.climbs(LIGHT));
+        assertTrue(Settle.climbs(NORMAL), "gravel rises " + Settle.rise(Settle.hopSpeed(true, NORMAL)));
+        assertFalse(Settle.climbs(new Throwables.Weight(2.25)));
+        assertFalse(Settle.climbs(HEAVY));
+        assertEquals(0.0, Settle.rise(0.0));
+        assertEquals(0.0, Settle.rise(Settle.GRAVITY));
+        assertTrue(Settle.rise(0.45) > Settle.rise(0.32));
+    }
+
     private static double slide(double speed, double friction, Throwables.Weight weight) {
         double distance = 0;
         for (int tick = 0; tick < 1000; tick++) {

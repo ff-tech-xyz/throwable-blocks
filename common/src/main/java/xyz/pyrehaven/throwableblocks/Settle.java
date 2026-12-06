@@ -26,8 +26,8 @@ import java.util.function.Predicate;
  *   <li><b>Full bounce</b> only with slime: a thrown slime block bounces off anything, and any block
  *   bounces off a slime face (slime's share, 0.8). Heavy blocks never full-bounce.</li>
  *   <li><b>Walls</b> (anything else): a tiny bounce back, a fifth of the speed but at most 1/4 block
- *   (1/16 for heavy), then on the next tick all sideways speed is dropped and it falls straight
- *   down the wall.</li>
+ *   (down to 1/16 for the heaviest, by weight: {@link #wallCap}), then on the next tick all sideways
+ *   speed is dropped and it falls straight down the wall.</li>
  *   <li><b>Ceilings and floors</b> (anything else): no bounce. On the floor it only slides on ice
  *   (friction above 0.9), with grip by weight and heavy blocks cut to about half a block; on any
  *   other floor it stops dead.</li>
@@ -39,8 +39,10 @@ import java.util.function.Predicate;
  *   blocks a tick and slower near the spot, never past its centre. This slide is a deliberate roll:
  *   the floor doesn't stop it and walls don't tap it back (ice doesn't make it wait either). It is
  *   placed the first tick its cell holds it. Only a light block that can't slide hops (the old small
- *   hop): when the spot is a step up, or when it has barely moved for {@link #STUCK_TICKS} ticks
- *   (a wall or a corner); then it slides again. Heavy blocks never hop, they pick again. The spot is
+ *   hop, lower the heavier it is: {@link #hopScale}): when the spot is a step up, or when it has
+ *   barely moved for {@link #STUCK_TICKS} ticks (a wall or a corner); then it slides again. Only
+ *   blocks whose hop clears a step look for a spot a step up ({@link #climbs}). Heavy blocks
+ *   never hop, they pick again. The spot is
  *   only picked again when it stops holding the block or is out of reach, so a block doesn't
  *   ping-pong between corners. If there is no spot, vanilla places or drops it.</li>
  * </ul>
@@ -63,7 +65,7 @@ public final class Settle {
     private static final double WALL_SHARE = 0.2;
     /** Most a wall tap sends a block back (blocks per tick, and so blocks: it lasts one tick). */
     static final double WALL_BOUNCE = 0.25;
-    /** Most a wall tap sends a heavy block back: one pixel. */
+    /** Most a wall tap sends the heaviest blocks back: one pixel. */
     static final double HEAVY_WALL_BOUNCE = 1.0 / 16.0;
     /** Wall taps smaller than this are no tap at all. */
     private static final double SMALLEST_WALL_BOUNCE = 0.005;
@@ -99,8 +101,12 @@ public final class Settle {
     /** Ticks in a row with no progress before a light block hops (a heavy one picks again). */
     static final int STUCK_TICKS = 3;
     /** Upward speed of the small hop over a level or lower spot, and up onto a step. */
-    private static final double HOP = 0.32;
-    private static final double STEP_HOP = 0.45;
+    static final double HOP = 0.32;
+    static final double STEP_HOP = 0.45;
+    /** How high a hop must rise to get onto a step (a full block). */
+    static final double STEP_HEIGHT = 1.0;
+    /** Vanilla's falling-block gravity per tick. */
+    static final double GRAVITY = 0.04;
     /** What a block that is settle-sliding gets instead of the wall-tap rule: nothing. */
     private static final WallStep NO_WALL_STEP = new WallStep(false, false);
 
@@ -135,7 +141,7 @@ public final class Settle {
             return;
         }
 
-        boolean heavy = kind.weight().heavy();
+        Throwables.Weight weight = kind.weight();
         Vec3 after = block.getDeltaMovement();
         double x = after.x;
         double y = after.y;
@@ -145,11 +151,11 @@ public final class Settle {
         boolean changed = false;
 
         if (block.verticalCollisionBelow && before.y < 0) {
-            AxisHit hit = axisHit(before.y, bounciness(level, block, kind, Direction.DOWN), heavy, false);
+            AxisHit hit = axisHit(before.y, bounciness(level, block, kind, Direction.DOWN), weight, false);
             y = hit.speed();
             kicks = hit.kicks();
         } else if (block.verticalCollision && !block.verticalCollisionBelow && before.y > 0) {
-            AxisHit hit = axisHit(before.y, bounciness(level, block, kind, Direction.UP), heavy, false);
+            AxisHit hit = axisHit(before.y, bounciness(level, block, kind, Direction.UP), weight, false);
             y = hit.speed();
             kicks = hit.kicks();
         }
@@ -162,14 +168,14 @@ public final class Settle {
         boolean settling = state.settling();
         if (block.horizontalCollision && !settling) {
             if (after.x == 0 && before.x != 0) {
-                AxisHit hit = axisHit(before.x, bounciness(level, block, kind, side(Direction.Axis.X, before.x)), heavy, true);
+                AxisHit hit = axisHit(before.x, bounciness(level, block, kind, side(Direction.Axis.X, before.x)), weight, true);
                 x = hit.speed();
                 kicks |= hit.kicks();
                 wallTap |= hit.wallTap();
                 changed = true;
             }
             if (after.z == 0 && before.z != 0) {
-                AxisHit hit = axisHit(before.z, bounciness(level, block, kind, side(Direction.Axis.Z, before.z)), heavy, true);
+                AxisHit hit = axisHit(before.z, bounciness(level, block, kind, side(Direction.Axis.Z, before.z)), weight, true);
                 z = hit.speed();
                 kicks |= hit.kicks();
                 wallTap |= hit.wallTap();
@@ -240,7 +246,7 @@ public final class Settle {
             state.clearSettle();
             return true;
         }
-        if (settleToward(level, block, state, here, kind.weight().heavy())) {
+        if (settleToward(level, block, state, here, kind.weight())) {
             return false;
         }
         // No spot nearby: hand it to vanilla, which places it or drops it as an item.
@@ -265,25 +271,72 @@ public final class Settle {
      * What a hit does to the speed on one axis. With a full (slime) share it bounces back with that
      * share; otherwise a wall gives the tiny {@link #wallBack} tap and a floor or ceiling stops it.
      */
-    static AxisHit axisHit(double speed, double share, boolean heavy, boolean wall) {
-        if (!heavy && share > 0.0) {
+    static AxisHit axisHit(double speed, double share, Throwables.Weight weight, boolean wall) {
+        if (!weight.heavy() && share > 0.0) {
             double back = bounceBack(speed, share);
             return new AxisHit(back, back != 0.0, false);
         }
         if (wall) {
-            return new AxisHit(wallBack(speed, heavy), false, true);
+            return new AxisHit(wallBack(speed, wallCap(weight)), false, true);
         }
         return new AxisHit(0.0, false, false);
     }
 
     /**
      * The tiny bounce off an ordinary wall: a fifth of the speed, back the way it came, at most
-     * {@link #WALL_BOUNCE} ({@link #HEAVY_WALL_BOUNCE} for heavy). It lasts one tick, so this is
-     * also how far it moves back. Below {@link #SMALLEST_WALL_BOUNCE} it is none at all.
+     * {@code cap} (see {@link #wallCap}). It lasts one tick, so this is also how far it moves back.
+     * Below {@link #SMALLEST_WALL_BOUNCE} it is none at all.
      */
-    static double wallBack(double speed, boolean heavy) {
-        double back = Math.min(heavy ? HEAVY_WALL_BOUNCE : WALL_BOUNCE, Math.abs(speed) * WALL_SHARE);
+    static double wallBack(double speed, double cap) {
+        double back = Math.min(cap, Math.abs(speed) * WALL_SHARE);
         return back < SMALLEST_WALL_BOUNCE ? 0.0 : -Math.signum(speed) * back;
+    }
+
+    /**
+     * The most a wall tap sends a block back: {@link #WALL_BOUNCE} up to {@link Throwables.Weight#NORMAL}
+     * (sand, gravel), then evenly down to {@link #HEAVY_WALL_BOUNCE} at {@link Throwables.Weight#HEAVY} (anvil).
+     */
+    static double wallCap(Throwables.Weight weight) {
+        return Throwables.lerp(WALL_BOUNCE, HEAVY_WALL_BOUNCE, weight.hardShare());
+    }
+
+    /**
+     * Share of the old hop speed a block of this weight hops with: 1 for the lightest (sand), down
+     * evenly to 0 at {@link Throwables.Weight#HEAVY}, which never hops anyway.
+     */
+    static double hopScale(Throwables.Weight weight) {
+        return Math.clamp((Throwables.Weight.HEAVY.value() - weight.value()) / 2.0, 0.0, 1.0);
+    }
+
+    /** Upward speed of a hop: the step hop when the spot is higher, else the small hop, scaled by weight. */
+    static double hopSpeed(boolean stepUp, Throwables.Weight weight) {
+        return (stepUp ? STEP_HOP : HOP) * hopScale(weight);
+    }
+
+    /**
+     * How high a falling block launched upward at {@code speed} rises, with vanilla's falling-block
+     * physics (gravity first, then the move, then air drag, every tick).
+     */
+    static double rise(double speed) {
+        double height = 0.0;
+        double v = speed;
+        for (int tick = 0; tick < 200; tick++) {
+            v -= GRAVITY;
+            if (v <= 0.0) {
+                break;
+            }
+            height += v;
+            v *= AIR_DRAG;
+        }
+        return height;
+    }
+
+    /**
+     * Whether its step hop gets it onto a step, so it may pick a spot one block up. Heavy blocks
+     * never hop; blocks so heavy their scaled hop can't clear a block only look level or lower.
+     */
+    static boolean climbs(Throwables.Weight weight) {
+        return !weight.heavy() && rise(hopSpeed(true, weight)) >= STEP_HEIGHT;
     }
 
     /**
@@ -340,9 +393,12 @@ public final class Settle {
         return hasTarget && stillPlaceable && inReach && !(heavy && stuckTicks >= STUCK_TICKS);
     }
 
-    /** Whether a spot this far from the block's cell is one the search could have picked from here. */
-    static boolean inReach(int dx, int dy, int dz, boolean heavy) {
-        boolean level = heavy ? dy == 0 || dy == -1 : Math.abs(dy) <= 1;
+    /**
+     * Whether a spot this far from the block's cell is one the search could have picked from here;
+     * {@code climbs} is {@link #climbs} (false: only level or one step down).
+     */
+    static boolean inReach(int dx, int dy, int dz, boolean climbs) {
+        boolean level = climbs ? Math.abs(dy) <= 1 : dy == 0 || dy == -1;
         return level && Math.abs(dx) <= SEARCH_RADIUS && Math.abs(dz) <= SEARCH_RADIUS && (dx != 0 || dz != 0);
     }
 
@@ -479,15 +535,17 @@ public final class Settle {
      * is none within reach. It slides (y 0, just gravity) unless {@link #mustHop} says hop.
      */
     private static boolean settleToward(ServerLevel level, FallingBlockEntity block, ThrownState state,
-                                        BlockPos here, boolean heavy) {
+                                        BlockPos here, Throwables.Weight weight) {
+        boolean heavy = weight.heavy();
+        boolean climbs = climbs(weight);
         Vec3 from = block.position();
         int stuck = progressTicks(state.stuckTicks(), state.settleMoved(from.x, from.z));
         BlockPos target = state.settleTarget();
         boolean keep = target != null && keepTarget(true, canPlace(level, block.getBlockState(), target),
-                inReach(target.getX() - here.getX(), target.getY() - here.getY(), target.getZ() - here.getZ(), heavy),
+                inReach(target.getX() - here.getX(), target.getY() - here.getY(), target.getZ() - here.getZ(), climbs),
                 stuck, heavy);
         if (!keep) {
-            target = nearestPlaceable(level, block.getBlockState(), here, heavy, block.getRandom());
+            target = nearestPlaceable(level, block.getBlockState(), here, climbs, block.getRandom());
             if (target == null) {
                 return false;
             }
@@ -495,13 +553,13 @@ public final class Settle {
         }
         Vec3 to = Vec3.atBottomCenterOf(target);
         if (mustHop(target.getY(), here.getY(), stuck, heavy)) {
-            // Today's small hop, aimed a touch off the line; then back to sliding.
+            // The small hop (lower the heavier it is), aimed a touch off the line; then back to sliding.
             Vec3 direction = new Vec3(to.x - from.x, 0, to.z - from.z);
             double distance = direction.length();
             Vec3 sideways = distance < 1.0E-4 ? Vec3.ZERO
                     : direction.scale(Math.clamp(distance * 0.12, 0.1, 0.3) / distance);
             Jitter.Flat push = Jitter.rotate(sideways.x, sideways.z, block.getRandom(), Jitter.MAX_ANGLE);
-            block.setDeltaMovement(push.x(), target.getY() > here.getY() ? STEP_HOP : HOP, push.z());
+            block.setDeltaMovement(push.x(), hopSpeed(target.getY() > here.getY(), weight), push.z());
             stuck = 0;
         } else {
             Jitter.Flat step = settleStep(from.x, from.z, to.x, to.z);
@@ -517,12 +575,12 @@ public final class Settle {
     }
 
     /** The nearest cell that would hold the block; ties are picked at random so piles spread out. */
-    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean heavy,
+    private static BlockPos nearestPlaceable(ServerLevel level, BlockState state, BlockPos here, boolean climbs,
                                              RandomSource rng) {
         List<BlockPos> best = new ArrayList<>();
         double bestDistance = Double.MAX_VALUE;
-        // A heavy block can't climb, so it only looks level with itself or one step down.
-        for (int dy : heavy ? new int[] {0, -1} : new int[] {0, 1, -1}) {
+        // A block that can't climb (heavy, or too heavy to hop onto a step) only looks level or one step down.
+        for (int dy : climbs ? new int[] {0, 1, -1} : new int[] {0, -1}) {
             for (int dx = -SEARCH_RADIUS; dx <= SEARCH_RADIUS; dx++) {
                 for (int dz = -SEARCH_RADIUS; dz <= SEARCH_RADIUS; dz++) {
                     if (dx == 0 && dz == 0) {

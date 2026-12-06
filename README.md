@@ -18,6 +18,25 @@ Nothing else is throwable unless you add it to the config.
 - **Bounce, slide, settle.** Only slime really bounces: a thrown slime block bounces off anything, and any block bounces off slime (anvils never do). Everything else just taps off a wall (a fifth of its speed back, at most a quarter block, a pixel for anvils) and drops straight down it, and stops dead on the floor, no bounce, no slide. Only ice (and anything as slippery) lets blocks slide; anvils barely, about half a block. Blocks stick to honey. As soon as a block is on the ground somewhere that holds it, it's placed (on ice once it has stopped). If that spot won't hold it (a slab, a torch, a corner), it picks the nearest spot that does once and slides there along the ground, slowing down so it stops on the spot instead of overshooting, and dropping off an edge if the spot is lower. It only hops when it can't slide: the spot is a step up, or it is stuck against a wall (anvils never hop). It keeps the same spot until it gets there, so it doesn't bounce from corner to corner. If there's no spot nearby, it places or drops as an item like a vanilla falling block. Anything still flying after 15 s drops as an item. Slime bounces and ice slides have a tiny random variation so piles spread out.
 - **Plays fair with vanilla.** Aim at a block and you place it like normal. Concrete powder still hardens in water, adventure-mode players can't throw, and there's a 0.5 s cooldown between throws.
 
+## Weight
+
+Every block's weight comes from its own hardness (the time it takes to break), so modded blocks work on their own. Weight runs from 1.0 (sand) to 3.0 (anvil) and sets everything below, evenly in between:
+
+| Hardness | Weight | Launch speed (blocks/tick) | Damage per block fallen (max 40) | Wall tap, at most | Hop | Examples |
+|---|---|---|---|---|---|---|
+| below 0 (unbreakable) | 3.0 (heavy) | 0.4 | 2 | 1/16 block | never | bedrock |
+| 0 to 0.5 | 1.0 | 1.2 | none | 1/4 block | as before | sand, concrete powder, suspicious sand and gravel, dirt, glowstone, sea lantern, froglights |
+| 0.55 | 1.25 | 0.96 | none | 1/4 block | 7/8 | |
+| 0.6 | 1.5 | 0.8 | none | 1/4 block | 3/4 | gravel |
+| 1.5 | 1.81 | 0.66 | 0.41 | 0.21 block | 0.60 | stone |
+| 3 | 2.32 | 0.52 | 1.09 | 0.15 block | 0.34 | dragon egg |
+| 5 and up | 3.0 (heavy) | 0.4 | 2 | 1/16 block | never | obsidian |
+
+- Weight goes up steeply from 1.0 at hardness 0.5 to 1.5 at 0.6 (so sand and gravel stay as they were), then evenly to 3.0 at 5.
+- Launch speed is 1.2 divided by the weight. Damage is none up to 1.5, then rises evenly to the anvil's 2 per block at 3.0. The wall tap cap goes from 1/4 block at 1.5 down to 1/16 at 3.0. The hop is the old hop times (3 - weight) / 2, and a block only goes for a spot a step up if its hop still clears a block (up to weight about 1.6, hardness about 0.9). Ice grip grows with the weight.
+- Heavy blocks (weight 3.0: hardness 5 and up, or unbreakable) never bounce off slime, never hop and slide at most about half a block on ice.
+- **Special cases** (built-in blocks, whatever their hardness): the three anvils are heavy with vanilla anvil damage (2 per block, max 40, and vanilla's own anvil wear on landing); slime is 1.0 and keeps its full bounce; TNT is 1.5; pointed dripstone is 1.5, hurts like a falling stalactite (6 per block, max 40) and shatters.
+
 ## Config
 
 `config/throwable-blocks.json` is written with the defaults the first time the server starts, and read each time it starts. There are no commands; restart the server after editing it.
