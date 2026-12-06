@@ -1,6 +1,5 @@
 package xyz.pyrehaven.throwableblocks;
 
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,7 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
@@ -99,16 +97,18 @@ public final class Thrower {
         ServerLevel level = player.level();
         TntMode tntMode = block instanceof TntBlock
                 ? tntMode(config.disableTntFuse(), config.tntExplodeOnImpact()) : null;
-        Entity thrown = create(level, player, block, kind, tntMode);
+        // The launch is worked out first, so the block is turned to its flight before it exists.
+        Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
+        Vec3 carried = player.getKnownMovement();
+        Vec3 launch = aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z);
+        BlockState flying = Orient.toFlight(fallingState(block), launch);
+        Entity thrown = create(level, player, flying, kind, tntMode);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
         }
-
-        Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
-        Vec3 carried = player.getKnownMovement();
-        thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        BlockState flying = thrown instanceof FallingBlockEntity falling ? falling.getBlockState() : block.defaultBlockState();
-        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(flying),
+        thrown.setDeltaMovement(launch);
+        ThrownState state = new ThrownState(player.getUUID(),
+                thrown instanceof FallingBlockEntity ? Throwables.lightLevel(flying) : 0,
                 thrown instanceof PrimedTnt ? tntMode : null);
         ((ThrownEntity) thrown).throwableBlocks$setThrown(state);
         if (thrown instanceof FallingBlockEntity falling) {
@@ -135,8 +135,11 @@ public final class Thrower {
         return stack.has(DataComponents.BLOCK_ENTITY_DATA) || stack.has(DataComponents.CONTAINER);
     }
 
-    /** {@code tntMode} is null for anything but TNT; TNT as a plain block flies like any other block. */
-    private static Entity create(ServerLevel level, ServerPlayer player, Block block, Throwables.Kind kind,
+    /**
+     * {@code flying} is the block as it flies (already turned); {@code tntMode} is null for anything
+     * but TNT; TNT as a plain block flies like any other block.
+     */
+    private static Entity create(ServerLevel level, ServerPlayer player, BlockState flying, Throwables.Kind kind,
                                  @Nullable TntMode tntMode) {
         Vec3 eyes = player.getEyePosition();
         if (tntMode != null && tntMode.primed()) {
@@ -145,7 +148,7 @@ public final class Thrower {
             return tnt;
         }
         FallingBlockEntity falling = FallingBlockEntityInvoker.throwableBlocks$create(
-                level, eyes.x, eyes.y, eyes.z, fallingState(block));
+                level, eyes.x, eyes.y, eyes.z, flying);
         if (kind.damagePerBlock() > 0) {
             // Turns on vanilla's own falling-block damage, the same switch AnvilBlock and
             // stalactites use, so the maths and damage type are exactly vanilla's.
@@ -155,17 +158,12 @@ public final class Thrower {
     }
 
     /**
-     * The block as it flies. Spikes (pointed dripstone, or any block with a tip direction) are a
-     * tip pointing down, like a vanilla falling stalactite. The thickness is set by its name
-     * ("thickness" = "tip"), because its property class was renamed between supported versions.
+     * The block as it flies before it is turned to its flight ({@link Orient#toFlight}): its default
+     * state, and for spikes (pointed dripstone, or any block with a tip direction) a tip pointing
+     * down, like a vanilla falling stalactite.
      */
     static BlockState fallingState(Block block) {
-        BlockState state = block.defaultBlockState();
-        if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
-            state = state.setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.DOWN);
-            state = withNamed(state, "thickness", "tip");
-        }
-        return state;
+        return Orient.pointDown(block.defaultBlockState());
     }
 
     /** Sets a property by its saved name and value; the state is unchanged if either doesn't exist. */
