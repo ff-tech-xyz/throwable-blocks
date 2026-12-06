@@ -226,7 +226,7 @@ public final class Throwables {
 
     /**
      * Sticky: a thrown block of this kind stops dead and is placed on its first collision with
-     * anything, and any thrown block that hits it on any face does the same.
+     * anything, and any thrown block that hits it on any face does the same ({@link Settle#sticks}).
      */
     public static boolean sticky(Block block) {
         return block == Blocks.HONEY_BLOCK;

@@ -52,9 +52,13 @@ import java.util.function.Predicate;
  * stuck carry a tiny random variation ({@link Jitter}, about 1/16 block) so piles spread out; wall
  * taps, floor landings and an unhindered settle slide don't.
  *
- * <p>Also: touching a sticky block (honey) places it right there, and blocks set to shatter break
- * on their first landing like a falling stalactite. Damage stays vanilla's: every landing runs
- * vanilla's own falling-block damage. Server side only.
+ * <p>Also, before any of the above ({@link #impact}): blocks set to shatter break on their first
+ * landing like a falling stalactite, and honey is sticky. A thrown honey block stops dead on its
+ * first collision with anything, and any thrown block that hits a honey face (top, side or bottom)
+ * does too; either is placed in the cell it is in, unsupported if need be (on a wall, under a
+ * ceiling; see {@link #stickyPlaceable}). Gravity blocks placed that way then fall as vanilla falling
+ * blocks. If that cell can't take it, the normal rules above apply. Damage stays vanilla's: every
+ * landing runs vanilla's own falling-block damage. Server side only.
  */
 public final class Settle {
     /** Below this speed (blocks per tick) a block counts as stopped. */
@@ -123,6 +127,13 @@ public final class Settle {
     record WallStep(boolean zeroNow, boolean zeroNext) {}
 
     /**
+     * Which rule a tick after the move starts with, in order: a shattering block is left to vanilla's
+     * landing, a sticky hit stops dead and places, anything else runs the bounce, wall-tap, floor,
+     * ice and settle-slide rules ({@link #NORMAL}).
+     */
+    enum Impact { SHATTER, STICK, NORMAL }
+
+    /**
      * Runs right after vanilla moves the block each tick. {@code before} is the motion it tried to
      * move with, so bounces can send that speed back the way it came.
      */
@@ -132,14 +143,19 @@ public final class Settle {
         }
         Throwables.Kind kind = kindOf(block);
         block.time = heldTime(block.tickCount, block.time);
-        if (kind.shatters()) {
+        boolean collided = block.horizontalCollision || block.verticalCollision;
+        boolean thrownIsHoney = Throwables.sticky(block.getBlockState().getBlock());
+        // Only a real collision this tick counts as hitting honey, never just flying past it.
+        boolean touchedHoney = collided && !kind.shatters()
+                && touching(level, block, state -> Throwables.sticky(state.getBlock()));
+        Impact impact = impact(kind.shatters(), thrownIsHoney, touchedHoney, collided);
+        if (impact == Impact.SHATTER) {
             return;
         }
-        boolean touched = block.horizontalCollision || block.verticalCollision;
-        if (touched && touching(level, block, state -> Throwables.sticky(state.getBlock()))
-                && stick(level, block)) {
+        if (impact == Impact.STICK && stick(level, block)) {
             return;
         }
+        // Not sticky, or the cell can't take it: the normal rules.
 
         Throwables.Weight weight = kind.weight();
         Vec3 after = block.getDeltaMovement();
@@ -214,6 +230,25 @@ public final class Settle {
         if (kicks || changed) {
             tellPlayers(block);
         }
+    }
+
+    /**
+     * The first rule this tick: shatter, then sticky honey, before every bounce, wall tap, floor,
+     * ice, jitter or settle-slide rule.
+     */
+    static Impact impact(boolean shatters, boolean thrownIsHoney, boolean touchedHoney, boolean collided) {
+        if (shatters) {
+            return Impact.SHATTER;
+        }
+        return sticks(thrownIsHoney, touchedHoney, collided) ? Impact.STICK : Impact.NORMAL;
+    }
+
+    /**
+     * Whether it sticks this tick: only on a real collision (a wall, ceiling or floor, slime too),
+     * and only if the thrown block is honey or what it hit (on any face) is honey.
+     */
+    static boolean sticks(boolean thrownIsHoney, boolean touchedHoney, boolean collided) {
+        return collided && (thrownIsHoney || touchedHoney);
     }
 
     /**
@@ -447,7 +482,20 @@ public final class Settle {
     /** The same checks vanilla makes before placing a landed falling block. */
     static boolean canPlace(ServerLevel level, BlockState state, BlockPos pos) {
         boolean wouldKeepFalling = FallingBlock.isFree(level.getBlockState(pos.below()));
-        return canReplace(level, pos) && !wouldKeepFalling && state.canSurvive(level, pos);
+        return placeable(canReplace(level, pos), wouldKeepFalling, state.canSurvive(level, pos));
+    }
+
+    /** A landing spot: free to take, something under it, and the block survives there. */
+    static boolean placeable(boolean replaceable, boolean wouldKeepFalling, boolean survives) {
+        return replaceable && !wouldKeepFalling && survives;
+    }
+
+    /**
+     * A sticky spot: free to take and the block survives there. Nothing needs to be under it, since
+     * a stuck block may hang on a wall or under a ceiling.
+     */
+    static boolean stickyPlaceable(boolean replaceable, boolean survives) {
+        return replaceable && survives;
     }
 
     /** Whether a landing block may take this cell (vanilla's replaceable check, never a moving piston). */
@@ -512,15 +560,19 @@ public final class Settle {
     }
 
     /**
-     * Places the block where it is, the way vanilla does when it lands; sand stuck to a honey wall
-     * then falls as normal. False if that spot is taken, so the block just carries on.
+     * Stops it dead and places it in the cell it is in, the way vanilla does when a falling block
+     * lands, even with nothing under it ({@link #stickyPlaceable}). Honey stays put; a gravity block
+     * (sand stuck to a honey wall) then falls as a vanilla falling block. False if the cell can't
+     * take it, so the normal rules carry on.
      */
     private static boolean stick(ServerLevel level, FallingBlockEntity block) {
         BlockPos pos = block.blockPosition();
+        // Take its own light out of the cell first; if it carries on, the end-of-tick follow puts it back.
         ThrowLight.release(stateOf(block));
         BlockState current = level.getBlockState(pos);
         BlockState state = block.getBlockState();
-        if (!canReplace(level, pos) || !level.setBlockAndUpdate(pos, state)) {
+        if (!stickyPlaceable(canReplace(level, pos), state.canSurvive(level, pos))
+                || !level.setBlockAndUpdate(pos, state)) {
             return false;
         }
         block.discard();
