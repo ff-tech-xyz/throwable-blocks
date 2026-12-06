@@ -12,17 +12,19 @@ jar only uses game code present in every supported version. One small config fil
 is written with the defaults; a broken one is logged and left alone, and the defaults are used.
 `sneakToThrow` (default false) makes throwing need sneaking. `disableTntFuse` and
 `tntExplodeOnImpact` (both default true) pick thrown TNT's `Thrower.TntMode`. `throwableBlocks` is the list of
-throwable blocks, pre-filled with the 34 defaults in `Throwables.defaultIds()`: the special ids in
-`Throwables.specialKinds()` (anvils, slime, honey, TNT, pointed dripstone) keep their own kind, any other
-block gets a kind from its hardness; unknown ids are logged and skipped. Slime and honey stay
-hardcoded. Nothing is thrown before the config has loaded.
+throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultIds()`. Every listed block gets its `Kind`
+from `Kind.of(block)`: weight and damage from its hardness, no per-block numbers; `shatters` is the
+only flag and is true only for pointed dripstone. Unknown ids are logged and skipped. The only
+special cases are behaviour, by block: TNT priming and dripstone shattering when those are thrown,
+and the slime bounce and honey sticking, which are surface rules independent of the list. Nothing is thrown before the config has loaded.
 
 ## From the block's own properties
 - **Weight** (`Throwables.Weight`, a number 1.0 to 3.0): `Weight.fromHardness(block.defaultDestroyTime())`,
   piecewise linear: below 0 (unbreakable) 3.0; up to 0.5 1.0; 0.5 to 0.6 up to 1.5; 0.6 to 5.0 up to
-  3.0; 5.0 and up 3.0. `heavy()` is 3.0. Launch speed 1.2 / weight. Damage for non-special blocks
+  3.0; 5.0 and up 3.0. `heavy()` is 3.0. Launch speed 1.2 / weight. Damage for every block
   (`Kind.of`): 0 up to 1.5, then evenly to 2 per block at 3.0, max 40, through vanilla's
-  `setHurtsEntities`. In `Settle`: wall-tap cap (`wallCap`) 0.25 up to 1.5, evenly down to 1/16 at
+  `setHurtsEntities` (`Thrower.hurtsEntities`), so vanilla's own anvil wear on landing still runs
+  for anvils (hardness 5: weight 3.0, 2 per block). In `Settle`: wall-tap cap (`wallCap`) 0.25 up to 1.5, evenly down to 1/16 at
   3.0; ice grip by sqrt(weight), the half-block ice cap only for heavy; hop speed (`hopScale`) times
   (3 - weight) / 2; a block only searches a step up if its scaled step hop rises a full block
   (`climbs`, up to weight about 1.6); heavy never full-bounces or hops.
@@ -40,7 +42,7 @@ hardcoded. Nothing is thrown before the config has loaded.
    TNT follows `Thrower.tntMode(disableTntFuse, tntExplodeOnImpact)`, kept in `ThrownState`:
    HELD_FUSE_IMPACT (default) and FUSE_AND_IMPACT are primed TNT that explodes on impact (4 s fuse
    only in the latter), FUSE_ONLY is vanilla primed TNT with an 80-tick fuse, PLAIN_BLOCK is a
-   plain falling `minecraft:tnt` block (NORMAL weight, Settle rules, no priming sound). The launch
+   plain falling `minecraft:tnt` block (weight 1.0 from its hardness, Settle rules, no priming sound). The launch
    velocity is worked out first, the falling block's state is turned to it (`Orient`), then the
    entity is created with that state; its light level is that state's own.
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse
@@ -90,7 +92,7 @@ false for them), and one that finds its falling block gone removes itself on its
 block loaded from disk is just a vanilla falling block and is drawn normally.
 
 ## Dynamic light
-Any thrown block whose state gives off light (glowstone, sea lantern and froglights 15, magma 3,
+Any thrown block whose state gives off light (froglights 15, end rod 14, glowstone and sea lantern 15 if added, magma 3,
 lit candles, modded light blocks...) carries that level while it flies. At the end of each
 tick `ThrowLight` puts one `minecraft:light` block in the cell the block is in (air or a water
 source only) and removes the previous one in the same tick, so there is never a trail. Lights are
@@ -102,7 +104,7 @@ left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per
 common/src/main/java/xyz/pyrehaven/throwableblocks/
   ThrowableBlocks.java   start-up wiring (Registrar), config load at server start, use-item hook
   Config.java            config/throwable-blocks.json: sneakToThrow, TNT options, throwableBlocks; parse, write, load
-  Throwables.java        the 34 default blocks, special kinds, the table built from the config, weight from hardness, damage, light level, surface rules
+  Throwables.java        the 33 default blocks, the table built from the config, kind (weight, damage) from hardness, shattering, light level, surface rules
   Thrower.java           leaves the hand: sneak gate, checks, TNT mode, launch, turn, spawn, sound, cooldown
   Orient.java            turns the thrown state to its flight (vertical_direction, axis, facing)
   Flight.java            hit a mob/player, TNT impact, held fuse, held-fuse timeout

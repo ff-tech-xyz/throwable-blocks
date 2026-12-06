@@ -68,11 +68,11 @@ def prepare(loader, mc, mod_jar, port):
     return d, cmd, label
 
 def config_ok(path):
-    """The mod writes its default config at server start: plain right-click, glowstone listed."""
+    """The mod writes its default config at server start: plain right-click, end rod listed."""
     if not os.path.exists(path):
         return False
     text = open(path, errors="replace").read()
-    return '"sneakToThrow": false' in text and "minecraft:glowstone" in text
+    return '"sneakToThrow": false' in text and "minecraft:end_rod" in text
 
 def run(loader, mc, mod_jar, port):
     d, cmd, label = prepare(loader, mc, mod_jar, port)
