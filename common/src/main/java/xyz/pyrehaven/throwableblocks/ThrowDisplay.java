@@ -21,6 +21,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import xyz.pyrehaven.throwableblocks.mixin.BlockDisplayInvoker;
 import xyz.pyrehaven.throwableblocks.mixin.DisplayInvoker;
+import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -96,6 +97,21 @@ public final class ThrowDisplay {
     static Vector3f translationFor(Quaternionf rotation) {
         Vector3f centre = new Vector3f(0.5F, 0.5F, 0.5F).rotate(rotation);
         return new Vector3f(0.0F, 0.5F, 0.0F).sub(centre);
+    }
+
+    /**
+     * The real block lands as whatever state it has, so it is kept turned to the nearest facing or axis of
+     * the way it is moving, every tick. Nobody sees it (clients draw the display), and it stays as it was
+     * while the block is nearly still, so it lands the way it was last going.
+     */
+    static void landFacing(Entity entity, Vec3 velocity) {
+        if (entity instanceof FallingBlockEntity falling && velocity.length() >= MIN_SPEED) {
+            BlockState now = falling.getBlockState();
+            BlockState turned = Orient.toFlight(now, velocity);
+            if (turned != now) {
+                ((FallingBlockEntityInvoker) falling).throwableBlocks$setBlockState(turned);
+            }
+        }
     }
 
     /** Whether the new rotation differs enough from the last sent one to send it. */
@@ -195,7 +211,9 @@ public final class ThrowDisplay {
         if (pointing == null) {
             return;
         }
-        Quaternionf rotation = rotationFor(pointing, entity.getDeltaMovement(), state.sentRotation());
+        Vec3 velocity = entity.getDeltaMovement();
+        landFacing(entity, velocity);
+        Quaternionf rotation = rotationFor(pointing, velocity, state.sentRotation());
         if (turned(state.sentRotation(), rotation)) {
             ((DisplayInvoker) display).throwableBlocks$setTransformation(pose(rotation));
             state.setPointing(pointing, rotation);

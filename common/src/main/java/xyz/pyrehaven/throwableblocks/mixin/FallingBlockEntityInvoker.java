@@ -4,6 +4,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
@@ -16,4 +17,8 @@ public interface FallingBlockEntityInvoker {
     static FallingBlockEntity throwableBlocks$create(Level level, double x, double y, double z, BlockState state) {
         throw new AssertionError("Mixin replaces this body");
     }
+
+    /** The falling block's state, which vanilla places when it lands. */
+    @Accessor("blockState")
+    void throwableBlocks$setBlockState(BlockState state);
 }
