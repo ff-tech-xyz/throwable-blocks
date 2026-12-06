@@ -35,10 +35,10 @@ final class ThrowablesTest {
             "gray_concrete_powder", "light_gray_concrete_powder", "cyan_concrete_powder", "purple_concrete_powder",
             "blue_concrete_powder", "brown_concrete_powder", "green_concrete_powder", "red_concrete_powder",
             "black_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt",
-            "pointed_dripstone", "slime_block", "honey_block", "glowstone", "sea_lantern", "ochre_froglight",
+            "pointed_dripstone", "slime_block", "honey_block", "end_rod", "ochre_froglight",
             "verdant_froglight", "pearlescent_froglight");
-    private static final List<String> GLOWING = List.of("glowstone", "sea_lantern", "ochre_froglight",
-            "verdant_froglight", "pearlescent_froglight");
+    private static final List<String> FROGLIGHTS = List.of("ochre_froglight", "verdant_froglight",
+            "pearlescent_froglight");
 
     @BeforeAll
     static void bootstrapMinecraft() {
@@ -53,9 +53,9 @@ final class ThrowablesTest {
     }
 
     @Test
-    void withTheDefaultConfigExactlyTheThirtyFourBlocksAreThrowable() {
+    void withTheDefaultConfigExactlyTheThirtyThreeBlocksAreThrowable() {
         Config.use(Config.defaults());
-        assertEquals(34, EXPECTED.size());
+        assertEquals(33, EXPECTED.size());
         Set<String> throwable = new HashSet<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (Throwables.throwable(block) != null) {
@@ -64,7 +64,7 @@ final class ThrowablesTest {
         }
         assertEquals(new HashSet<>(EXPECTED), throwable);
         for (String name : List.of("stone", "dirt", "scaffolding", "sulfur_spike", "oak_door",
-                "glass", "white_wool", "light", "water")) {
+                "glass", "white_wool", "light", "water", "glowstone", "sea_lantern")) {
             Identifier id = Identifier.withDefaultNamespace(name);
             if (BuiltInRegistries.BLOCK.containsKey(id)) {
                 assertNull(Throwables.throwable(BuiltInRegistries.BLOCK.getValue(id)), name);
@@ -94,7 +94,7 @@ final class ThrowablesTest {
         }
         // Suspicious gravel is only 0.25 hard (gravel is 0.6), so it is now as light as sand.
         for (String name : List.of("sand", "red_sand", "suspicious_sand", "suspicious_gravel", "white_concrete_powder", "slime_block",
-                "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight", "pearlescent_froglight")) {
+                "end_rod", "ochre_froglight", "verdant_froglight", "pearlescent_froglight")) {
             assertEquals(1.0, kind(name).weight().value(), 1e-9, name);
         }
         // The dragon egg (hardness 3) now flies by its hardness: between gravel and an anvil.
@@ -186,8 +186,10 @@ final class ThrowablesTest {
         for (String name : EXPECTED) {
             BlockState flying = Thrower.fallingState(block(name));
             assertEquals(flying.getLightEmission(), Throwables.lightLevel(flying), name);
-            if (GLOWING.contains(name)) {
+            if (FROGLIGHTS.contains(name)) {
                 assertEquals(15, Throwables.lightLevel(flying), name);
+            } else if (name.equals("end_rod")) {
+                assertEquals(14, Throwables.lightLevel(flying), name);
             } else if (name.equals("dragon_egg")) {
                 // The dragon egg gives off light 1 as a placed block, so it now glows faintly in flight too.
                 assertEquals(1, Throwables.lightLevel(flying), name);
@@ -203,6 +205,7 @@ final class ThrowablesTest {
         assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE.defaultBlockState()));
         assertEquals(15, Throwables.lightLevel(Blocks.SEA_LANTERN.defaultBlockState()));
         assertEquals(15, Throwables.lightLevel(Blocks.OCHRE_FROGLIGHT.defaultBlockState()));
+        assertEquals(14, Throwables.lightLevel(Blocks.END_ROD.defaultBlockState()));
         assertEquals(3, Throwables.lightLevel(Blocks.MAGMA_BLOCK.defaultBlockState()));
         assertEquals(0, Throwables.lightLevel(Blocks.SAND.defaultBlockState()));
         assertEquals(0, Throwables.lightLevel(Blocks.OBSIDIAN.defaultBlockState()));
@@ -303,9 +306,9 @@ final class ThrowablesTest {
         use(without("minecraft:tnt"));
         assertNull(Throwables.throwable(Blocks.TNT));
 
-        use(without("minecraft:glowstone"));
-        assertNull(Throwables.throwable(Blocks.GLOWSTONE));
-        assertNotNull(Throwables.throwable(Blocks.SEA_LANTERN));
+        use(without("minecraft:end_rod"));
+        assertNull(Throwables.throwable(Blocks.END_ROD));
+        assertNotNull(Throwables.throwable(Blocks.OCHRE_FROGLIGHT));
     }
 
     @Test

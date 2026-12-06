@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * Which blocks can be thrown, their weight and damage, and the surface rules (slime bounces, honey
- * sticks). The 34 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
+ * sticks). The 33 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
  * config's list. A few built-in blocks fly their own way ({@link #specialKinds()}); every other
  * block, modded ones too, gets its weight and damage from its hardness. Blocks are
  * looked up by id, never at class-load, because registries aren't filled yet when this class
@@ -122,8 +122,7 @@ public final class Throwables {
             ids.add(colour + "_concrete_powder");
         }
         ids.addAll(List.of("anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt", "pointed_dripstone",
-                "slime_block", "honey_block", "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
-                "pearlescent_froglight"));
+                "slime_block", "honey_block", "end_rod", "ochre_froglight", "verdant_froglight", "pearlescent_froglight"));
         return ids;
     }
 

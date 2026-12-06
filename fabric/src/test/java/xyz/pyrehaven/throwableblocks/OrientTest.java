@@ -84,7 +84,7 @@ final class OrientTest {
 
     @Test
     void sixWayFacingBlocksFaceTheFlight() {
-        for (Block block : List.of(Blocks.PISTON, Blocks.DISPENSER, Blocks.OBSERVER)) {
+        for (Block block : List.of(Blocks.PISTON, Blocks.DISPENSER, Blocks.OBSERVER, Blocks.END_ROD)) {
             for (Direction direction : Direction.values()) {
                 Vec3 flight = new Vec3(direction.getStepX(), direction.getStepY(), direction.getStepZ());
                 assertEquals(direction, facing(block.defaultBlockState(), flight), block + " " + direction);
