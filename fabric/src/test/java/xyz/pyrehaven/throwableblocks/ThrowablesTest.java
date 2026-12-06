@@ -35,8 +35,8 @@ final class ThrowablesTest {
             "gray_concrete_powder", "light_gray_concrete_powder", "cyan_concrete_powder", "purple_concrete_powder",
             "blue_concrete_powder", "brown_concrete_powder", "green_concrete_powder", "red_concrete_powder",
             "black_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt",
-            "pointed_dripstone", "slime_block", "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
-            "pearlescent_froglight");
+            "pointed_dripstone", "slime_block", "honey_block", "glowstone", "sea_lantern", "ochre_froglight",
+            "verdant_froglight", "pearlescent_froglight");
     private static final List<String> GLOWING = List.of("glowstone", "sea_lantern", "ochre_froglight",
             "verdant_froglight", "pearlescent_froglight");
 
@@ -53,9 +53,9 @@ final class ThrowablesTest {
     }
 
     @Test
-    void withTheDefaultConfigExactlyTheThirtyThreeBlocksAreThrowable() {
+    void withTheDefaultConfigExactlyTheThirtyFourBlocksAreThrowable() {
         Config.use(Config.defaults());
-        assertEquals(33, EXPECTED.size());
+        assertEquals(34, EXPECTED.size());
         Set<String> throwable = new HashSet<>();
         for (Block block : BuiltInRegistries.BLOCK) {
             if (Throwables.throwable(block) != null) {
@@ -63,7 +63,7 @@ final class ThrowablesTest {
             }
         }
         assertEquals(new HashSet<>(EXPECTED), throwable);
-        for (String name : List.of("stone", "dirt", "scaffolding", "honey_block", "sulfur_spike", "oak_door",
+        for (String name : List.of("stone", "dirt", "scaffolding", "sulfur_spike", "oak_door",
                 "glass", "white_wool", "light", "water")) {
             Identifier id = Identifier.withDefaultNamespace(name);
             if (BuiltInRegistries.BLOCK.containsKey(id)) {
@@ -254,6 +254,21 @@ final class ThrowablesTest {
         for (Block block : BuiltInRegistries.BLOCK) {
             assertEquals(block == Blocks.HONEY_BLOCK, Throwables.sticky(block), BuiltInRegistries.BLOCK.getKey(block).toString());
         }
+    }
+
+    @Test
+    void honeyIsALightHarmlessStickyThrow() {
+        Throwables.Kind honey = kind("honey_block");
+        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), honey);
+        assertFalse(honey.weight().heavy());
+        assertEquals(0.0, honey.damagePerBlock());
+        assertEquals(0, honey.maxDamage());
+        assertFalse(honey.shatters());
+        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), Throwables.defaultKinds().get("honey_block"));
+        assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
+        assertFalse(Throwables.sticky(Blocks.SLIME_BLOCK));
+        assertEquals(0.0, Throwables.bounce(Blocks.HONEY_BLOCK));
+        assertEquals(0.0, Throwables.ownBounce(Blocks.HONEY_BLOCK));
     }
 
     @Test

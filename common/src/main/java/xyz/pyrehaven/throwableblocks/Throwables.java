@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * Which blocks can be thrown, their weight and damage, and the surface rules (slime bounces, honey
- * sticks). The 33 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
+ * sticks). The 34 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
  * config's list. A few built-in blocks fly their own way ({@link #specialKinds()}); every other
  * block, modded ones too, gets its weight and damage from its hardness. Blocks are
  * looked up by id, never at class-load, because registries aren't filled yet when this class
@@ -122,15 +122,16 @@ public final class Throwables {
             ids.add(colour + "_concrete_powder");
         }
         ids.addAll(List.of("anvil", "chipped_anvil", "damaged_anvil", "dragon_egg", "tnt", "pointed_dripstone",
-                "slime_block", "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
+                "slime_block", "honey_block", "glowstone", "sea_lantern", "ochre_froglight", "verdant_froglight",
                 "pearlescent_froglight"));
         return ids;
     }
 
     /**
      * Built-in blocks (by id without "minecraft:") that fly their own way whatever their hardness:
-     * anvils hurt like vanilla anvils, slime is light so it keeps its full bounce, TNT stays NORMAL,
-     * dripstone is a falling stalactite that shatters.
+     * anvils hurt like vanilla anvils, slime is light so it keeps its full bounce, honey is light and
+     * harmless (it sticks, see {@link #sticky}), TNT stays NORMAL, dripstone is a falling stalactite
+     * that shatters.
      */
     static Map<String, Kind> specialKinds() {
         Map<String, Kind> ids = new java.util.LinkedHashMap<>();
@@ -141,6 +142,7 @@ public final class Throwables {
         ids.put("tnt", Kind.plain(Weight.NORMAL));
         ids.put("pointed_dripstone", new Kind(Weight.NORMAL, 6.0, 40, true)); // a falling stalactite
         ids.put("slime_block", Kind.plain(Weight.LIGHT));
+        ids.put("honey_block", Kind.plain(Weight.LIGHT));
         return ids;
     }
 
@@ -222,7 +224,10 @@ public final class Throwables {
         return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : 0.0;
     }
 
-    /** Touching this places a thrown block right there. */
+    /**
+     * Sticky: a thrown block of this kind stops dead and is placed on its first collision with
+     * anything, and any thrown block that hits it on any face does the same.
+     */
     public static boolean sticky(Block block) {
         return block == Blocks.HONEY_BLOCK;
     }

@@ -55,7 +55,7 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
         current = config;
     }
 
-    /** Plain right-click throws, TNT with no fuse that explodes on impact, and the 33 built-in blocks in table order. */
+    /** Plain right-click throws, TNT with no fuse that explodes on impact, and the 34 built-in blocks in table order. */
     static Config defaults() {
         List<String> ids = new ArrayList<>();
         Throwables.defaultIds().forEach(path -> ids.add("minecraft:" + path));
