@@ -91,4 +91,21 @@ final class ThrowerTest {
     private static <T extends Comparable<T>> String nameOf(BlockState state, Property<T> property) {
         return property.getName(state.getValue(property));
     }
+
+    @Test
+    void anvilsAndOtherHardBlocksTurnOnVanillaFallingBlockDamage() {
+        // Vanilla only chips a landing anvil when the falling block hurts entities, so this must stay on.
+        for (var block : java.util.List.of(Blocks.ANVIL, Blocks.CHIPPED_ANVIL, Blocks.DAMAGED_ANVIL)) {
+            Throwables.Kind kind = Throwables.Kind.of(block);
+            assertTrue(Thrower.hurtsEntities(kind), block.toString());
+            assertEquals(2.0, kind.damagePerBlock(), 1e-12);
+            assertEquals(40, kind.maxDamage());
+        }
+        assertTrue(Thrower.hurtsEntities(Throwables.Kind.of(Blocks.POINTED_DRIPSTONE)));
+        assertTrue(Thrower.hurtsEntities(Throwables.Kind.of(Blocks.STONE)));
+        for (var block : java.util.List.of(Blocks.SAND, Blocks.GRAVEL, Blocks.SLIME_BLOCK, Blocks.HONEY_BLOCK,
+                Blocks.TNT, Blocks.END_ROD)) {
+            assertFalse(Thrower.hurtsEntities(Throwables.Kind.of(block)), block.toString());
+        }
+    }
 }

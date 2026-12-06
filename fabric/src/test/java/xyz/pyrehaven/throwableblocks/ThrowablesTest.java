@@ -89,12 +89,12 @@ final class ThrowablesTest {
         for (String name : List.of("anvil", "chipped_anvil", "damaged_anvil")) {
             assertEquals(Throwables.Weight.HEAVY, kind(name).weight(), name);
         }
-        for (String name : List.of("gravel", "tnt", "pointed_dripstone")) {
-            assertEquals(1.5, kind(name).weight().value(), 1e-9, name);
-        }
+        assertEquals(1.5, kind("gravel").weight().value(), 1e-9);
+        // Pointed dripstone is 1.5 hard, like stone.
+        assertEquals(1.5 + 0.9 / 4.4 * 1.5, kind("pointed_dripstone").weight().value(), 1e-6);
         // Suspicious gravel is only 0.25 hard (gravel is 0.6), so it is now as light as sand.
         for (String name : List.of("sand", "red_sand", "suspicious_sand", "suspicious_gravel", "white_concrete_powder", "slime_block",
-                "end_rod", "ochre_froglight", "verdant_froglight", "pearlescent_froglight")) {
+                "honey_block", "tnt", "end_rod", "ochre_froglight", "verdant_froglight", "pearlescent_froglight")) {
             assertEquals(1.0, kind(name).weight().value(), 1e-9, name);
         }
         // The dragon egg (hardness 3) now flies by its hardness: between gravel and an anvil.
@@ -141,11 +141,11 @@ final class ThrowablesTest {
         assertEquals(0.0, Throwables.Kind.damagePerBlock(Throwables.Weight.NORMAL));
         assertEquals(1.0, Throwables.Kind.damagePerBlock(new Throwables.Weight(2.25)), 1e-12);
         assertEquals(2.0, Throwables.Kind.damagePerBlock(Throwables.Weight.HEAVY), 1e-12);
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), Throwables.Kind.of(Throwables.Weight.LIGHT));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), Throwables.Kind.of(Throwables.Weight.NORMAL));
+        assertEquals(plain(Throwables.Weight.LIGHT), Throwables.Kind.of(Throwables.Weight.LIGHT, false));
+        assertEquals(plain(Throwables.Weight.NORMAL), Throwables.Kind.of(Throwables.Weight.NORMAL, false));
         assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false),
-                Throwables.Kind.of(Throwables.Weight.HEAVY));
-        Throwables.Kind between = Throwables.Kind.of(new Throwables.Weight(2.25));
+                Throwables.Kind.of(Throwables.Weight.HEAVY, false));
+        Throwables.Kind between = Throwables.Kind.of(new Throwables.Weight(2.25), false);
         assertEquals(1.0, between.damagePerBlock(), 1e-12);
         assertEquals(40, between.maxDamage());
         assertFalse(between.shatters());
@@ -155,30 +155,84 @@ final class ThrowablesTest {
     void addedBlocksGetTheirWeightFromHardness() {
         Map<Block, Throwables.Kind> built = Throwables.build(List.of("minecraft:obsidian", "minecraft:stone",
                 "minecraft:dirt", "minecraft:bedrock", "minecraft:glass"));
-        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY), built.get(Blocks.OBSIDIAN));
-        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY), built.get(Blocks.BEDROCK));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), built.get(Blocks.DIRT));
+        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY, false), built.get(Blocks.OBSIDIAN));
+        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY, false), built.get(Blocks.BEDROCK));
+        assertEquals(plain(Throwables.Weight.LIGHT), built.get(Blocks.DIRT));
         Throwables.Kind stone = built.get(Blocks.STONE);
         assertEquals(1.5 + 0.9 / 4.4 * 1.5, stone.weight().value(), 1e-6);
         assertTrue(stone.damagePerBlock() > 0.0 && stone.damagePerBlock() < 2.0, "stone " + stone);
         assertEquals(40, stone.maxDamage());
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), built.get(Blocks.GLASS), "glass is 0.3");
+        assertEquals(plain(Throwables.Weight.LIGHT), built.get(Blocks.GLASS), "glass is 0.3");
     }
 
     @Test
-    void theSpecialDefaultsKeepTheirKinds() {
+    void everyDefaultFliesByItsHardnessAlone() {
         Map<String, Throwables.Kind> kinds = Throwables.defaultKinds();
         assertEquals(EXPECTED, List.copyOf(kinds.keySet()));
         assertEquals(EXPECTED, Throwables.defaultIds());
-        Throwables.Kind anvil = new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false);
-        assertEquals(anvil, kinds.get("anvil"));
-        assertEquals(anvil, kinds.get("chipped_anvil"));
-        assertEquals(anvil, kinds.get("damaged_anvil"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kinds.get("sand"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), kinds.get("gravel"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kinds.get("slime_block"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), kinds.get("tnt"));
-        assertEquals(new Throwables.Kind(Throwables.Weight.NORMAL, 6.0, 40, true), kinds.get("pointed_dripstone"));
+        for (String name : EXPECTED) {
+            assertEquals(byHardness(name), kinds.get(name), name);
+            assertEquals(byHardness(name), kind(name), name);
+        }
+    }
+
+    @Test
+    void theFormerSpecialsGetExactlyTheHardnessNumbers() {
+        // Anvils: hardness 5, as heavy as it gets, the anvil's 2 per block up to 40, slowest throw.
+        for (String name : List.of("anvil", "chipped_anvil", "damaged_anvil")) {
+            assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false), kind(name), name);
+            assertTrue(kind(name).weight().heavy(), name);
+            assertEquals(0.4, kind(name).weight().speed(), 1e-9, name);
+        }
+        // Light and harmless: sand, slime, honey, TNT and the end rod (all hardness 0 to 0.5).
+        for (String name : List.of("sand", "slime_block", "honey_block", "tnt", "end_rod")) {
+            assertEquals(plain(Throwables.Weight.LIGHT), kind(name), name);
+            assertEquals(1.2, kind(name).weight().speed(), 1e-9, name);
+        }
+        // Gravel (0.6): the last weight that does no damage.
+        assertEquals(plain(Throwables.Weight.NORMAL), kind("gravel"));
+        assertEquals(0.8, kind("gravel").weight().speed(), 1e-9);
+        // Pointed dripstone (1.5): a little heavier than gravel, a little damage, and it shatters.
+        Throwables.Kind dripstone = kind("pointed_dripstone");
+        double weight = 1.5 + 0.9 / 4.4 * 1.5;
+        assertEquals(weight, dripstone.weight().value(), 1e-6);
+        assertEquals(2.0 * (weight - 1.5) / 1.5, dripstone.damagePerBlock(), 1e-6);
+        assertEquals(0.409, dripstone.damagePerBlock(), 1e-3);
+        assertEquals(40, dripstone.maxDamage());
+        assertTrue(dripstone.shatters());
+        assertFalse(dripstone.weight().heavy());
+        assertEquals(14, Throwables.lightLevel(Thrower.fallingState(Blocks.END_ROD)));
+    }
+
+    @Test
+    void onlyPointedDripstoneShatters() {
+        for (Block block : BuiltInRegistries.BLOCK) {
+            assertEquals(block == Blocks.POINTED_DRIPSTONE, Throwables.Kind.of(block).shatters(),
+                    BuiltInRegistries.BLOCK.getKey(block).toString());
+        }
+        use(with("minecraft:stone"));
+        for (Block block : BuiltInRegistries.BLOCK) {
+            Throwables.Kind kind = Throwables.throwable(block);
+            if (kind != null) {
+                assertEquals(block == Blocks.POINTED_DRIPSTONE, kind.shatters(),
+                        BuiltInRegistries.BLOCK.getKey(block).toString());
+            }
+        }
+    }
+
+    @Test
+    void slimeStillFullyBouncesButNothingHeavyDoes() {
+        Throwables.Kind slime = kind("slime_block");
+        assertFalse(slime.weight().heavy());
+        double own = Throwables.ownBounce(Blocks.SLIME_BLOCK);
+        assertEquals(0.8, own);
+        assertEquals(0.8, Settle.bounceShare(slime.weight().heavy(), 0.0, own));
+        assertEquals(0.8, Settle.bounceShare(kind("sand").weight().heavy(), Throwables.bounce(Blocks.SLIME_BLOCK), 0.0));
+        Throwables.Kind anvil = kind("anvil");
+        assertTrue(anvil.weight().heavy());
+        assertEquals(0.0, Settle.bounceShare(anvil.weight().heavy(), Throwables.bounce(Blocks.SLIME_BLOCK), 0.0));
+        // Slime as heavy as an anvil (hardness 5 or more) would never full-bounce either.
+        assertEquals(0.0, Settle.bounceShare(Throwables.Weight.fromHardness(5.0F).heavy(), 0.0, own));
     }
 
     @Test
@@ -262,12 +316,13 @@ final class ThrowablesTest {
     @Test
     void honeyIsALightHarmlessStickyThrow() {
         Throwables.Kind honey = kind("honey_block");
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), honey);
+        assertEquals(byHardness("honey_block"), honey);
+        assertEquals(plain(Throwables.Weight.LIGHT), honey);
         assertFalse(honey.weight().heavy());
         assertEquals(0.0, honey.damagePerBlock());
         assertEquals(0, honey.maxDamage());
         assertFalse(honey.shatters());
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), Throwables.defaultKinds().get("honey_block"));
+        assertEquals(plain(Throwables.Weight.LIGHT), Throwables.defaultKinds().get("honey_block"));
         assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
         assertFalse(Throwables.sticky(Blocks.SLIME_BLOCK));
         assertEquals(0.0, Throwables.bounce(Blocks.HONEY_BLOCK));
@@ -290,10 +345,10 @@ final class ThrowablesTest {
     void anAddedBlockFliesByItsHardness() {
         use(with("minecraft:stone"));
         Throwables.Kind stone = kind("stone");
-        assertEquals(Throwables.Kind.of(Throwables.Weight.fromHardness(1.5F)), stone);
+        assertEquals(Throwables.Kind.of(Throwables.Weight.fromHardness(1.5F), false), stone);
         assertFalse(stone.shatters());
         use(with("minecraft:dirt"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kind("dirt"));
+        assertEquals(plain(Throwables.Weight.LIGHT), kind("dirt"));
         assertEquals(0, Throwables.lightLevel(Blocks.STONE.defaultBlockState()));
     }
 
@@ -314,10 +369,9 @@ final class ThrowablesTest {
     @Test
     void defaultsKeepTheirKindsWhenOtherBlocksAreAdded() {
         use(with("minecraft:stone"));
-        assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false), kind("anvil"));
-        assertEquals(new Throwables.Kind(Throwables.Weight.NORMAL, 6.0, 40, true), kind("pointed_dripstone"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.LIGHT), kind("slime_block"));
-        assertEquals(Throwables.Kind.plain(Throwables.Weight.NORMAL), kind("tnt"));
+        for (String name : List.of("anvil", "pointed_dripstone", "slime_block", "honey_block", "tnt", "end_rod")) {
+            assertEquals(byHardness(name), kind(name), name);
+        }
         assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE.defaultBlockState()));
         assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
     }
@@ -354,6 +408,21 @@ final class ThrowablesTest {
 
     private static double weight(float hardness) {
         return Throwables.Weight.fromHardness(hardness).value();
+    }
+
+    private static Throwables.Kind plain(Throwables.Weight weight) {
+        return new Throwables.Kind(weight, 0.0, 0, false);
+    }
+
+    /**
+     * What the hardness mapping gives this vanilla block, worked out here from its registry hardness:
+     * weight from hardness, no damage up to 1.5, then evenly up to 2 per block at 3.0, capped at 40.
+     */
+    private static Throwables.Kind byHardness(String name) {
+        Block block = block(name);
+        Throwables.Weight weight = Throwables.Weight.fromHardness(block.defaultDestroyTime());
+        double damage = weight.value() <= 1.5 ? 0.0 : 2.0 * Math.min(1.0, (weight.value() - 1.5) / 1.5);
+        return new Throwables.Kind(weight, damage, damage > 0.0 ? 40 : 0, name.equals("pointed_dripstone"));
     }
 
     private static Throwables.Kind kind(String name) {

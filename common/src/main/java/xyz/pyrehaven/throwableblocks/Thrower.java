@@ -149,12 +149,18 @@ public final class Thrower {
         }
         FallingBlockEntity falling = FallingBlockEntityInvoker.throwableBlocks$create(
                 level, eyes.x, eyes.y, eyes.z, flying);
-        if (kind.damagePerBlock() > 0) {
+        if (hurtsEntities(kind)) {
             // Turns on vanilla's own falling-block damage, the same switch AnvilBlock and
-            // stalactites use, so the maths and damage type are exactly vanilla's.
+            // stalactites use, so the maths and damage type are exactly vanilla's (and anvils
+            // still chip on landing: vanilla only does that for a falling block that hurts).
             falling.setHurtsEntities((float) kind.damagePerBlock(), kind.maxDamage());
         }
         return falling;
+    }
+
+    /** Whether a thrown falling block of this kind turns on vanilla's falling-block damage. */
+    static boolean hurtsEntities(Throwables.Kind kind) {
+        return kind.damagePerBlock() > 0;
     }
 
     /**

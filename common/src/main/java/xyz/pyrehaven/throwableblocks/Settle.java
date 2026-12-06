@@ -678,6 +678,6 @@ public final class Settle {
 
     private static Throwables.Kind kindOf(FallingBlockEntity block) {
         Throwables.Kind kind = Throwables.throwable(block.getBlockState().getBlock());
-        return kind != null ? kind : Throwables.Kind.plain(Throwables.Weight.LIGHT);
+        return kind != null ? kind : Throwables.Kind.of(block.getBlockState().getBlock());
     }
 }
