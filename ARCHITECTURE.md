@@ -33,8 +33,11 @@ are behaviour, by block: TNT priming when thrown, and the slime bounce and honey
   launch velocity: `axis` the allowed axis the flight moves along most, and any direction property
   (`facing` of every kind, a spike's up/down `vertical_direction`) the allowed direction with the
   largest dot product with the flight. No per-block rules: a spike's thickness stays its default. Only allowed values; a tie keeps the current value; other properties untouched. Set once,
-  never changed in flight; vanilla places the entity's state as is.
-- **Display** (`ThrowDisplay.wanted`): any thrown state with `hasOffsetFunction()`.
+  vanilla places the entity's state as is. A pointable block's real state is re-turned to its
+  velocity every tick (`ThrowDisplay.landFacing`), so it lands the way it was last moving.
+- **Display** (`ThrowDisplay.wanted`): any thrown state with `hasOffsetFunction()` or that is pointable
+  (`Orient.pointable`: a direction or `axis` property). A pointable block is shown in its base pose
+  (`Orient.base`: directions up, axis vertical) and rotated onto its velocity (see below).
 
 ## Throw to land
 1. Right-click the air (with sneaking, if `sneakToThrow` is on) holding a block from the config list.
@@ -74,13 +77,18 @@ are behaviour, by block: TNT priming when thrown, and the slime bounce and honey
    again; only blocks that `climbs` look a step up; heavy blocks never hop. A slime bounce forgets the spot. No spot: it hands it to vanilla. 15 s limit.
 6. Vanilla does the rest: damage, placing (or breaking and dropping a block that can't survive there, such as a spike pointing down onto an open floor), exploding.
 
-## Display for column-offset blocks
+## Display for column-offset and pointable blocks
 A vanilla client draws a falling block with the random model offset of the block column it is in,
 so a thrown block whose model has one (`hasOffsetFunction()`: spikes, flowers, modded
-offset blocks) would jump sideways every column. So `ThrowDisplay` draws it with a vanilla
-`block_display` instead (the thrown state exactly as it flies, turned, never waterlogged,
-translated by (-0.5, 0, -0.5) so it is centred, teleport_duration 2 ticks so it glides, tag
-`throwableblocks_display`). Blocks without an offset have no display and are drawn as the falling block. It is added just
+offset blocks) would jump sideways every column, and a block that points should tilt with its flight. So `ThrowDisplay` draws it with a vanilla
+`block_display` instead (never waterlogged, teleport_duration 2 ticks so it glides, tag
+`throwableblocks_display`). A pointable block is shown in its base pose and, at the end of every tick, its
+transformation is set to the rotation `rotationFor` that turns its pointing direction onto its velocity
+(shortest arc; a half turn about X when exactly opposite), with the translation `translationFor` =
+(0, 0.5, 0) - rotation * (0.5, 0.5, 0.5) so it turns about the block's centre; interpolation_duration 2 and
+start_interpolation 0 let the client smooth it. It is only sent when the turn is over a degree from the
+last one sent (so at most one transformation update per tick, usually fewer), and a nearly still block (under
+0.01 blocks per tick) keeps its last rotation. Blocks with neither an offset nor a direction have no display and are drawn as the falling block. It is added just
 before the falling block, and the falling block's spawn packet (`getAddEntityPacket`, the
 `Block.getId` call wrapped) then says air, so clients draw nothing for the real entity; the real
 one still does all flying, damage and landing. At the end of every falling-block tick the
@@ -105,18 +113,18 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
   Config.java            config/throwable-blocks.json: sneakToThrow, TNT options, throwableBlocks; parse, write, load
   Throwables.java        the 34 default blocks, the table built from the config, kind (weight, damage) from hardness, light level, surface rules
   Thrower.java           leaves the hand: sneak gate, checks, TNT mode, launch, turn, spawn, sound, cooldown
-  Orient.java            turns the thrown state to its flight (axis, any direction property)
+  Orient.java            turns the thrown state to its flight (axis, any direction property); pointable, base pose
   Flight.java            hit a mob/player, TNT impact, held fuse, held-fuse timeout
   Settle.java            slime bounce, wall tap and hop by weight, ice slide, honey, landing, settle slide/hop, timeout
   Jitter.java            tiny random kick, turn and tie pick (1/16 block) so piles spread out
   ThrowLight.java        moving light block, caps, cleanup
-  ThrowDisplay.java      block_display that draws thrown column-offset blocks, follow, cleanup
+  ThrowDisplay.java      block_display that draws thrown column-offset and pointable blocks, turns them, follow, cleanup
   DisplayEntity.java     interface the Entity mixin adds: a display's falling block (never saved)
   ThrownState.java       in-flight state: thrower, hit flag, wall-tap flag, TNT mode, settle spot, light level and handle, display (not saved)
   ThrownEntity.java      interface the Entity mixin adds to carry ThrownState
   mixin/
     BlockDisplayInvoker.java        block display's private block-state setter
-    DisplayInvoker.java             display's private transformation and teleport-duration setters
+    DisplayInvoker.java             display's private transformation, interpolation and teleport-duration setters
     DisplayMixin.java               a display with no falling block removes itself
     EntityDisplayMixin.java         display owner field on every entity; such entities are never saved
     EntityThrownMixin.java          ThrownState field on every entity; releases light and display on removal
