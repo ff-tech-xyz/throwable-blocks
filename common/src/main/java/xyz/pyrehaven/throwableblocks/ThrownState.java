@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * What a thrown block remembers while it flies: who threw it, whether it has already hit someone,
- * how much light it gives off (0 = none), where its light block is, and whether it just tapped a wall. Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
+ * how much light it gives off (0 = none), where its light block is, the display drawing it (dripstone), and whether it just tapped a wall. Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
  * carries on as a normal falling block.
  */
 public final class ThrownState {
@@ -18,6 +18,9 @@ public final class ThrownState {
     private boolean wallBounced;
     @Nullable
     private ThrowLight.LightHandle light;
+    /** The block_display drawing it instead of the falling block (thrown dripstone only). */
+    @Nullable
+    private ThrowDisplay.Shown display;
 
     public ThrownState(UUID owner, int lightLevel) {
         this.owner = Objects.requireNonNull(owner, "owner");
@@ -43,6 +46,15 @@ public final class ThrownState {
 
     void setLight(@Nullable ThrowLight.LightHandle light) {
         this.light = light;
+    }
+
+    @Nullable
+    ThrowDisplay.Shown display() {
+        return display;
+    }
+
+    void setDisplay(@Nullable ThrowDisplay.Shown display) {
+        this.display = display;
     }
 
     boolean wallBounced() {

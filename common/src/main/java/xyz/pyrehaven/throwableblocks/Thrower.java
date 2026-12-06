@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
@@ -68,8 +69,15 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         thrown.setDeltaMovement(aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z));
-        ((ThrownEntity) thrown).throwableBlocks$setThrown(new ThrownState(player.getUUID(), Throwables.lightLevel(block)));
-        level.addFreshEntity(thrown);
+        ThrownState state = new ThrownState(player.getUUID(), Throwables.lightLevel(block));
+        ((ThrownEntity) thrown).throwableBlocks$setThrown(state);
+        if (thrown instanceof FallingBlockEntity falling) {
+            // Before the falling block is added, so its spawn packet already hides it behind the display.
+            ThrowDisplay.attach(level, falling, falling.getBlockState(), state);
+        }
+        if (!level.addFreshEntity(thrown)) {
+            ThrowDisplay.release(state);
+        }
 
         playThrowSound(level, player, thrown);
         player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
@@ -106,14 +114,27 @@ public final class Thrower {
     }
 
     /**
-     * The block as it flies. Spikes (pointed dripstone, or any block with a tip direction) point down, like a vanilla falling stalactite.
+     * The block as it flies. Spikes (pointed dripstone, or any block with a tip direction) are a
+     * tip pointing down, like a vanilla falling stalactite. The thickness is set by its name
+     * ("thickness" = "tip"), because its property class was renamed between supported versions.
      */
     static BlockState fallingState(Block block) {
         BlockState state = block.defaultBlockState();
         if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
             state = state.setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.DOWN);
+            state = withNamed(state, "thickness", "tip");
         }
         return state;
+    }
+
+    /** Sets a property by its saved name and value; the state is unchanged if either doesn't exist. */
+    static BlockState withNamed(BlockState state, String property, String value) {
+        Property<?> found = state.getBlock().getStateDefinition().getProperty(property);
+        return found == null ? state : withValue(state, found, value);
+    }
+
+    private static <T extends Comparable<T>> BlockState withValue(BlockState state, Property<T> property, String value) {
+        return property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(state);
     }
 
     /** Moves the new entity onto the aim line in front of the player; false if a wall leaves no room. */

@@ -6,13 +6,14 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import xyz.pyrehaven.throwableblocks.ThrowDisplay;
 import xyz.pyrehaven.throwableblocks.ThrowLight;
 import xyz.pyrehaven.throwableblocks.ThrownEntity;
 import xyz.pyrehaven.throwableblocks.ThrownState;
 
 /**
  * The one place a thrown entity's ThrownState lives (falling blocks and primed TNT use it), and the
- * backstop that removes a thrown block's light whenever the entity is removed for any reason.
+ * backstop that removes a thrown block's light and display whenever the entity is removed for any reason.
  */
 @Mixin(Entity.class)
 abstract class EntityThrownMixin implements ThrownEntity {
@@ -33,6 +34,7 @@ abstract class EntityThrownMixin implements ThrownEntity {
     private void throwableBlocks$onRemoved(Entity.RemovalReason reason, CallbackInfo info) {
         if (throwableBlocks$state != null) {
             ThrowLight.release(throwableBlocks$state);
+            ThrowDisplay.release(throwableBlocks$state);
         }
     }
 }

@@ -39,8 +39,14 @@ public final class ThrowableBlocks {
         Path configFile = configDir.resolve(Config.FILE);
         registrar.registerUseItem();
         registrar.registerServerStarted(() -> Config.use(Config.load(configFile)));
-        registrar.registerChunkUnload(ThrowLight::releaseChunk);
-        registrar.registerServerStopping(ThrowLight::releaseAll);
+        registrar.registerChunkUnload((level, chunk) -> {
+            ThrowLight.releaseChunk(level, chunk);
+            ThrowDisplay.releaseChunk(level, chunk);
+        });
+        registrar.registerServerStopping(() -> {
+            ThrowLight.releaseAll();
+            ThrowDisplay.releaseAll();
+        });
     }
 
     /** Right-click with an item, not aimed at a block. PASS lets vanilla carry on as normal. */

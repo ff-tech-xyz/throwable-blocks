@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import xyz.pyrehaven.throwableblocks.ThrowDisplay;
 import xyz.pyrehaven.throwableblocks.ThrowLight;
 import xyz.pyrehaven.throwableblocks.ThrownEntity;
 import xyz.pyrehaven.throwableblocks.ThrownState;
@@ -13,7 +14,7 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
  * A thrown block stops ticking when its chunk stops ticking (the player logs out or walks away),
  * which comes before the chunk is unloaded and saved. Its light is removed right then, while the
  * chunk is still loaded and the light engine can still clear the glow; if the block starts ticking
- * again, the next tick puts the light back.
+ * again, the next tick puts the light back. A thrown dripstone's display goes too, and comes back the same way.
  */
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
 abstract class EntityTickingEndMixin {
@@ -22,6 +23,7 @@ abstract class EntityTickingEndMixin {
         ThrownState state = ((ThrownEntity) entity).throwableBlocks$thrown();
         if (state != null) {
             ThrowLight.release(state);
+            ThrowDisplay.release(state);
         }
     }
 }

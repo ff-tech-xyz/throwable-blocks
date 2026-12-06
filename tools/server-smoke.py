@@ -15,7 +15,7 @@ FABRIC_API = {  # Fabric API build per Minecraft version (from the Gradle cache 
 LOADER = "0.19.5"
 # Mixin writes every class it changed to .mixin.out/, which proves the hooks really applied.
 EXPORT = "-Dmixin.debug.export=true"
-HOOKED = ["net/minecraft/world/entity/Entity", "net/minecraft/server/level/ServerLevel$EntityCallbacks", "net/minecraft/world/entity/item/FallingBlockEntity", "net/minecraft/world/entity/item/PrimedTnt"]
+HOOKED = ["net/minecraft/world/entity/Entity", "net/minecraft/world/entity/Display", "net/minecraft/world/entity/Display$BlockDisplay", "net/minecraft/server/level/ServerLevel$EntityCallbacks", "net/minecraft/world/entity/item/FallingBlockEntity", "net/minecraft/world/entity/item/PrimedTnt"]
 
 def get(url, dest):
     if not os.path.exists(dest):
@@ -92,9 +92,11 @@ def run(loader, mc, mod_jar, port):
         return False
     ok = wait_for(r"Done \(\d", 400)
     if ok:
-        # The summoned sand and TNT tick through the mixed-in code (it does nothing for unthrown ones).
+        # The summoned sand, TNT and block display tick through the mixed-in code (it does nothing for ones the mod didn't make).
         for line in ["throwableblocks", "summon minecraft:falling_block 0 -50 0 {BlockState:{Name:\"minecraft:sand\"}}",
-                     "summon minecraft:tnt 4 -58 4 {fuse:40}", "save-all flush", "stop"]:
+                     "summon minecraft:tnt 4 -58 4 {fuse:40}",
+                     "summon minecraft:block_display 2 -58 2 {block_state:{Name:\"minecraft:pointed_dripstone\"}}",
+                     "save-all flush", "stop"]:
             p.stdin.write(line + "\n"); p.stdin.flush(); time.sleep(4)
     try:
         p.wait(120)
@@ -105,7 +107,7 @@ def run(loader, mc, mod_jar, port):
         "started": bool(re.search(r"Done \(\d", text)),
         "no /throwableblocks command": "Unknown or incomplete command" in text,
         "config file written": config_ok(os.path.join(d, "config", "throwable-blocks.json")),
-        "sand and tnt summoned": text.count("Summoned new") >= 2,
+        "sand, tnt and display summoned": text.count("Summoned new") >= 3,
         "clean stop": p.returncode == 0,
         # Skipped lines: netty is NeoForge's own log noise on Linux (kqueue is a macOS library);
         # Fernflower is the optional decompiler that the class export tries to load.

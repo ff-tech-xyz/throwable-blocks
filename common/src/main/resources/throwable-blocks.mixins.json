@@ -3,6 +3,10 @@
   "package": "xyz.pyrehaven.throwableblocks.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "BlockDisplayInvoker",
+    "DisplayInvoker",
+    "DisplayMixin",
+    "EntityDisplayMixin",
     "EntityThrownMixin",
     "EntityTickingEndMixin",
     "FallingBlockEntityMixin",
