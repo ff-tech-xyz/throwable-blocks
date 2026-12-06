@@ -7,6 +7,7 @@ First release. A fresh build: none of the old, never-released Throwable Blocks c
 - Right-click the air throws one of 33 blocks by default: falling blocks (sand, red sand, gravel, suspicious sand and gravel, the 16 concrete powders, anvils, dragon egg), TNT, pointed dripstone, slime, glowstone, sea lantern and the froglights. Aiming at a block places it as normal.
 - Glowing blocks light up the air and water they fly through: one moving light per block, no trail, removed on landing.
 - Thrown TNT explodes on impact. Anvils and dripstone do vanilla falling-block damage; dripstone flies point-down and shatters.
+- Thrown dripstone is drawn with a vanilla block display, so it flies smoothly instead of jittering sideways like a vanilla falling dripstone. Still no client mod needed.
 - Only slime bounces (off everything when thrown, and things thrown at it bounce too); anvils never do. Other blocks tap off a wall (at most a quarter block back, a pixel for anvils) and drop straight down it, and stop dead on the floor. Only ice lets blocks slide (anvils about half a block at most). Honey sticks.
 - A block is placed as soon as it is on the ground somewhere that holds it (on ice once it has stopped); otherwise it moves to the nearest spot that does.
 - Thrown blocks that can't land give up after 15 s and drop as an item.

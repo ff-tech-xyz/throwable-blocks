@@ -2,8 +2,8 @@
 
 One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3, server-side only. `common/` holds all
 gameplay and only uses vanilla Minecraft, compiled once against 26.3. `fabric/` and `neoforge/`
-only wire each loader's events to `common/`. Mixins hook vanilla's falling block, primed TNT and
-`Entity`. The root build merges both loader jars into one, and `tools/LinkCheck.java` proves that
+only wire each loader's events to `common/`. Mixins hook vanilla's falling block, primed TNT,
+block display and `Entity`. The root build merges both loader jars into one, and `tools/LinkCheck.java` proves that
 jar only uses game code present in every supported version. One small config file
 (`config/throwable-blocks.json`, read once the server has started), no commands.
 
@@ -35,6 +35,20 @@ Nothing is thrown before the config has loaded.
    line), or hands it to vanilla. 15 s limit.
 6. Vanilla does the rest: damage, placing, shattering, exploding.
 
+## Dripstone display
+A vanilla client draws a falling block with the random model offset of the block column it is in,
+so a thrown pointed dripstone would jump sideways every column. So `ThrowDisplay` draws it with a
+vanilla `block_display` instead (a dry tip pointing down, translated by (-0.5, 0, -0.5) so it is
+centred, teleport_duration 2 ticks so it glides, tag `throwableblocks_display`). It is added just
+before the falling block, and the falling block's spawn packet (`getAddEntityPacket`, the
+`Block.getId` call wrapped) then says air, so clients draw nothing for the real entity; the real
+one still does all flying, damage and shattering. At the end of every falling-block tick the
+display is moved to it. It is removed with the falling block (any removal, via `Entity.setRemoved`),
+when it stops ticking, on chunk unload and on server stop; if it goes missing while the block still
+flies, a new one is made. Displays are never saved (`Entity.shouldBeSaved` and `Entity.save` answer
+false for them), and one that finds its falling block gone removes itself on its own tick. A thrown
+dripstone loaded from disk is just a vanilla falling block and is drawn normally.
+
 ## Dynamic light
 Glowstone, sea lantern and froglights carry their light level while they fly. At the end of each
 tick `ThrowLight` puts one `minecraft:light` block in the cell the block is in (air or a water
@@ -53,17 +67,23 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
   Settle.java            slime bounce, wall tap, ice slide, honey, landing, timeout
   Jitter.java            tiny random kick, turn and tie pick (1/16 block) so piles spread out
   ThrowLight.java        moving light block, caps, cleanup
-  ThrownState.java       in-flight state: thrower, hit flag, wall-tap flag, light level and handle (not saved)
+  ThrowDisplay.java      block_display that draws thrown dripstone, follow, cleanup
+  DisplayEntity.java     interface the Entity mixin adds: a display's falling block (never saved)
+  ThrownState.java       in-flight state: thrower, hit flag, wall-tap flag, light level and handle, display (not saved)
   ThrownEntity.java      interface the Entity mixin adds to carry ThrownState
   mixin/
-    EntityThrownMixin.java          ThrownState field on every entity; releases light on removal
-    EntityTickingEndMixin.java      releases light when a thrown block stops ticking (before unload)
+    BlockDisplayInvoker.java        block display's private block-state setter
+    DisplayInvoker.java             display's private transformation and teleport-duration setters
+    DisplayMixin.java               a dripstone display with no falling block removes itself
+    EntityDisplayMixin.java         display owner field on every entity; such entities are never saved
+    EntityThrownMixin.java          ThrownState field on every entity; releases light and display on removal
+    EntityTickingEndMixin.java      releases light and display when a thrown block stops ticking (before unload)
     FallingBlockEntityInvoker.java  vanilla's private falling-block constructor
-    FallingBlockEntityMixin.java    Flight/Settle hooks, light follow at tick return
+    FallingBlockEntityMixin.java    Flight/Settle hooks, light and display follow at tick return, air spawn packet for dripstone
     PrimedTntMixin.java             Flight hook for thrown TNT
 common/src/main/resources/throwable-blocks.mixins.json   the mixins, fail-closed
 fabric/src/main/java/.../fabric/ThrowableBlocksFabric.java        Fabric events
-fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, SettleTest, JitterTest, ThrowLightTest
+fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, SettleTest, JitterTest, ThrowLightTest, ThrowDisplayTest
 neoforge/src/main/java/.../neoforge/ThrowableBlocksNeoForge.java  NeoForge events
 build-logic/   shared Gradle conventions
 tools/         LinkCheck.java (version link check), server-smoke.py (boots real servers per version)

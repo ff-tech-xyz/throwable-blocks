@@ -6,7 +6,7 @@ Right-click the air while holding one of the blocks below, and you throw it. Aim
 
 - **Falling blocks:** sand, red sand, gravel, suspicious sand and gravel (when they carry no data), all 16 concrete powders, the three anvils, the dragon egg.
 - **TNT:** goes off the moment it touches a block or hits someone (4 s fuse at the latest).
-- **Pointed dripstone:** flies point-down, hurts like a falling stalactite and shatters on landing.
+- **Pointed dripstone:** flies point-down, hurts like a falling stalactite and shatters on landing. It flies smoothly (drawn with a vanilla block display, so it doesn't jitter sideways the way a vanilla falling dripstone does).
 - **Slime block:** bounces off everything, and anything thrown at a slime block bounces off it.
 - **Glowing blocks:** glowstone, sea lantern and the three froglights light up the air (and water) they fly through. The light moves with the block, one light per block, no trail, and it's gone when the block lands.
 
