@@ -12,10 +12,27 @@ jar only uses game code present in every supported version. One small config fil
 is written with the defaults; a broken one is logged and left alone, and the defaults are used.
 `sneakToThrow` (default false) makes throwing need sneaking. `disableTntFuse` and
 `tntExplodeOnImpact` (both default true) pick thrown TNT's `Thrower.TntMode`. `throwableBlocks` is the list of
-throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultKinds()`: a default id keeps
-its own kind, any other block flies like sand; unknown ids are logged and skipped. Slime, honey and
-the glowing blocks' light stay hardcoded (a glowing default only lights while it is in the list).
-Nothing is thrown before the config has loaded.
+throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultIds()`: the special ids in
+`Throwables.specialKinds()` (anvils, slime, TNT, pointed dripstone) keep their own kind, any other
+block gets a kind from its hardness; unknown ids are logged and skipped. Slime and honey stay
+hardcoded. Nothing is thrown before the config has loaded.
+
+## From the block's own properties
+- **Weight** (`Throwables.Weight`, a number 1.0 to 3.0): `Weight.fromHardness(block.defaultDestroyTime())`,
+  piecewise linear: below 0 (unbreakable) 3.0; up to 0.5 1.0; 0.5 to 0.6 up to 1.5; 0.6 to 5.0 up to
+  3.0; 5.0 and up 3.0. `heavy()` is 3.0. Launch speed 1.2 / weight. Damage for non-special blocks
+  (`Kind.of`): 0 up to 1.5, then evenly to 2 per block at 3.0, max 40, through vanilla's
+  `setHurtsEntities`. In `Settle`: wall-tap cap (`wallCap`) 0.25 up to 1.5, evenly down to 1/16 at
+  3.0; ice grip by sqrt(weight), the half-block ice cap only for heavy; hop speed (`hopScale`) times
+  (3 - weight) / 2; a block only searches a step up if its scaled step hop rises a full block
+  (`climbs`, up to weight about 1.6); heavy never full-bounces or hops.
+- **Light** (`Throwables.lightLevel(BlockState)`): the thrown state's own `getLightEmission()`, 0..15.
+- **Turning** (`Orient.toFlight`): before the falling block is created, its state is turned to the
+  launch velocity: `vertical_direction` down (and `thickness` tip), `axis` the allowed axis the
+  flight moves along most, `facing` the allowed direction with the largest dot product with the
+  flight. Only allowed values; a tie keeps the current value; other properties untouched. Set once,
+  never changed in flight; vanilla places the entity's state as is.
+- **Display** (`ThrowDisplay.wanted`): any thrown state with `hasOffsetFunction()`.
 
 ## Throw to land
 1. Right-click the air (with sneaking, if `sneakToThrow` is on) holding a block from the config list.
@@ -23,14 +40,16 @@ Nothing is thrown before the config has loaded.
    TNT follows `Thrower.tntMode(disableTntFuse, tntExplodeOnImpact)`, kept in `ThrownState`:
    HELD_FUSE_IMPACT (default) and FUSE_AND_IMPACT are primed TNT that explodes on impact (4 s fuse
    only in the latter), FUSE_ONLY is vanilla primed TNT with an 80-tick fuse, PLAIN_BLOCK is a
-   plain falling `minecraft:tnt` block (NORMAL weight, Settle rules, no priming sound).
+   plain falling `minecraft:tnt` block (NORMAL weight, Settle rules, no priming sound). The launch
+   velocity is worked out first, the falling block's state is turned to it (`Orient`), then the
+   entity is created with that state; its light level is that state's own.
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse
    (via `PrimedTntMixin`, only in the impact modes). In HELD_FUSE_IMPACT it first puts the fuse
    back to 80 so it never runs out, and at the 15 s limit removes the TNT and drops one TNT item.
 4. After vanilla moves it, `Settle` handles what it hit and sticks it to honey. A full bounce
    (slime's 0.8 share) only when the thrown block or the face it hit is slime, never for heavy
-   blocks. Any other wall: a tiny tap back (a fifth of the speed, at most 0.25 block, 1/16 for
-   heavy), remembered in `ThrownState` so the next tick drops all sideways speed and it falls
+   blocks. Any other wall: a tiny tap back (a fifth of the speed, at most `wallCap`: 0.25 block,
+   down to 1/16 for heavy), remembered in `ThrownState` so the next tick drops all sideways speed and it falls
    straight down. Any other floor or ceiling: no bounce. On the ground it only slides on ice
    (floor friction above 0.9), with grip by weight and heavy blocks cut to about half a block; on
    any other floor sideways speed goes to 0. `Jitter` adds a tiny random variation (1/16 block,
@@ -42,16 +61,18 @@ Nothing is thrown before the config has loaded.
    `ThrownState`, then settle-slides there: y 0 (gravity only), 0.1 to 0.2 blocks a tick, capped to
    the distance left so it never overshoots; the floor and wall-tap rules are off while it does,
    and on ice it doesn't wait to stop. The spot is only picked again when it stops holding the
-   block or is out of reach (or a heavy block is stuck). A light block hops (the old small hop) only
-   for a step up or after 3 ticks moving under 0.01 block, then slides again; heavy blocks never
-   hop. A slime bounce forgets the spot. No spot: it hands it to vanilla. 15 s limit.
+   block or is out of reach (or a heavy block is stuck). A non-heavy block hops (the old small hop
+   scaled by `hopScale`) only for a step up or after 3 ticks moving under 0.01 block, then slides
+   again; only blocks that `climbs` look a step up; heavy blocks never hop. A slime bounce forgets the spot. No spot: it hands it to vanilla. 15 s limit.
 6. Vanilla does the rest: damage, placing, shattering, exploding.
 
-## Dripstone display
+## Display for column-offset blocks
 A vanilla client draws a falling block with the random model offset of the block column it is in,
-so a thrown pointed dripstone would jump sideways every column. So `ThrowDisplay` draws it with a
-vanilla `block_display` instead (a dry tip pointing down, translated by (-0.5, 0, -0.5) so it is
-centred, teleport_duration 2 ticks so it glides, tag `throwableblocks_display`). It is added just
+so a thrown block whose model has one (`hasOffsetFunction()`: pointed dripstone, flowers, modded
+offset blocks) would jump sideways every column. So `ThrowDisplay` draws it with a vanilla
+`block_display` instead (the thrown state exactly as it flies, turned, never waterlogged,
+translated by (-0.5, 0, -0.5) so it is centred, teleport_duration 2 ticks so it glides, tag
+`throwableblocks_display`). Blocks without an offset have no display and are drawn as the falling block. It is added just
 before the falling block, and the falling block's spawn packet (`getAddEntityPacket`, the
 `Block.getId` call wrapped) then says air, so clients draw nothing for the real entity; the real
 one still does all flying, damage and shattering. At the end of every falling-block tick the
@@ -59,10 +80,11 @@ display is moved to it. It is removed with the falling block (any removal, via `
 when it stops ticking, on chunk unload and on server stop; if it goes missing while the block still
 flies, a new one is made. Displays are never saved (`Entity.shouldBeSaved` and `Entity.save` answer
 false for them), and one that finds its falling block gone removes itself on its own tick. A thrown
-dripstone loaded from disk is just a vanilla falling block and is drawn normally.
+block loaded from disk is just a vanilla falling block and is drawn normally.
 
 ## Dynamic light
-Glowstone, sea lantern and froglights carry their light level while they fly. At the end of each
+Any thrown block whose state gives off light (glowstone, sea lantern and froglights 15, magma 3,
+lit candles, modded light blocks...) carries that level while it flies. At the end of each
 tick `ThrowLight` puts one `minecraft:light` block in the cell the block is in (air or a water
 source only) and removes the previous one in the same tick, so there is never a trail. Lights are
 also removed on landing, when the block stops ticking (its chunk is about to unload: the player
@@ -73,29 +95,30 @@ left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per
 common/src/main/java/xyz/pyrehaven/throwableblocks/
   ThrowableBlocks.java   start-up wiring (Registrar), config load at server start, use-item hook
   Config.java            config/throwable-blocks.json: sneakToThrow, TNT options, throwableBlocks; parse, write, load
-  Throwables.java        the 33 default blocks, the table built from the config, weight classes, surface rules
-  Thrower.java           leaves the hand: sneak gate, checks, TNT mode, spawn, launch, sound, cooldown
+  Throwables.java        the 33 default blocks, special kinds, the table built from the config, weight from hardness, damage, light level, surface rules
+  Thrower.java           leaves the hand: sneak gate, checks, TNT mode, launch, turn, spawn, sound, cooldown
+  Orient.java            turns the thrown state to its flight (vertical_direction, axis, facing)
   Flight.java            hit a mob/player, TNT impact, held fuse, held-fuse timeout
-  Settle.java            slime bounce, wall tap, ice slide, honey, landing, settle slide/hop, timeout
+  Settle.java            slime bounce, wall tap and hop by weight, ice slide, honey, landing, settle slide/hop, timeout
   Jitter.java            tiny random kick, turn and tie pick (1/16 block) so piles spread out
   ThrowLight.java        moving light block, caps, cleanup
-  ThrowDisplay.java      block_display that draws thrown dripstone, follow, cleanup
+  ThrowDisplay.java      block_display that draws thrown column-offset blocks, follow, cleanup
   DisplayEntity.java     interface the Entity mixin adds: a display's falling block (never saved)
   ThrownState.java       in-flight state: thrower, hit flag, wall-tap flag, TNT mode, settle spot, light level and handle, display (not saved)
   ThrownEntity.java      interface the Entity mixin adds to carry ThrownState
   mixin/
     BlockDisplayInvoker.java        block display's private block-state setter
     DisplayInvoker.java             display's private transformation and teleport-duration setters
-    DisplayMixin.java               a dripstone display with no falling block removes itself
+    DisplayMixin.java               a display with no falling block removes itself
     EntityDisplayMixin.java         display owner field on every entity; such entities are never saved
     EntityThrownMixin.java          ThrownState field on every entity; releases light and display on removal
     EntityTickingEndMixin.java      releases light and display when a thrown block stops ticking (before unload)
     FallingBlockEntityInvoker.java  vanilla's private falling-block constructor
-    FallingBlockEntityMixin.java    Flight/Settle hooks, light and display follow at tick return, air spawn packet for dripstone
+    FallingBlockEntityMixin.java    Flight/Settle hooks, light and display follow at tick return, air spawn packet while a display draws it
     PrimedTntMixin.java             Flight hook for thrown TNT (held fuse, timeout cancels the tick)
 common/src/main/resources/throwable-blocks.mixins.json   the mixins, fail-closed
 fabric/src/main/java/.../fabric/ThrowableBlocksFabric.java        Fabric events
-fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, FlightTest, SettleTest, JitterTest, ThrowLightTest, ThrowDisplayTest
+fabric/src/test/java/xyz/pyrehaven/throwableblocks/               ThrowablesTest, ConfigTest, ThrowerTest, OrientTest, FlightTest, SettleTest, JitterTest, ThrowLightTest, ThrowDisplayTest
 neoforge/src/main/java/.../neoforge/ThrowableBlocksNeoForge.java  NeoForge events
 build-logic/   shared Gradle conventions
 tools/         LinkCheck.java (version link check), server-smoke.py (boots real servers per version)
