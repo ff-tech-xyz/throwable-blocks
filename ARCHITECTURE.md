@@ -12,11 +12,11 @@ jar only uses game code present in every supported version. One small config fil
 is written with the defaults; a broken one is logged and left alone, and the defaults are used.
 `sneakToThrow` (default false) makes throwing need sneaking. `disableTntFuse` and
 `tntExplodeOnImpact` (both default true) pick thrown TNT's `Thrower.TntMode`. `throwableBlocks` is the list of
-throwable blocks, pre-filled with the 33 defaults in `Throwables.defaultIds()`. Every listed block gets its `Kind`
-from `Kind.of(block)`: weight and damage from its hardness, no per-block numbers; `shatters` is the
-only flag and is true only for pointed dripstone. Unknown ids are logged and skipped. The only
-special cases are behaviour, by block: TNT priming and dripstone shattering when those are thrown,
-and the slime bounce and honey sticking, which are surface rules independent of the list. Nothing is thrown before the config has loaded.
+throwable blocks, pre-filled with the 34 defaults in `Throwables.defaultIds()`. Every listed block gets its `Kind`
+from `Kind.of(block)`: weight and damage from its hardness, no per-block numbers. Unknown ids are skipped: a warning, or
+only a debug line for a built-in id the running version lacks (`Throwables.warnUnknown`; the sulfur
+spike before 26.2, which is why it is an id string, never a `Blocks` field). The only special cases
+are behaviour, by block: TNT priming when thrown, and the slime bounce and honey sticking, which are surface rules independent of the list. Nothing is thrown before the config has loaded.
 
 ## From the block's own properties
 - **Weight** (`Throwables.Weight`, a number 1.0 to 3.0): `Weight.fromHardness(block.defaultDestroyTime())`,
@@ -30,9 +30,9 @@ and the slime bounce and honey sticking, which are surface rules independent of 
   (`climbs`, up to weight about 1.6); heavy never full-bounces or hops.
 - **Light** (`Throwables.lightLevel(BlockState)`): the thrown state's own `getLightEmission()`, 0..15.
 - **Turning** (`Orient.toFlight`): before the falling block is created, its state is turned to the
-  launch velocity: `vertical_direction` down (and `thickness` tip), `axis` the allowed axis the
-  flight moves along most, `facing` the allowed direction with the largest dot product with the
-  flight. Only allowed values; a tie keeps the current value; other properties untouched. Set once,
+  launch velocity: `axis` the allowed axis the flight moves along most, and any direction property
+  (`facing` of every kind, a spike's up/down `vertical_direction`) the allowed direction with the
+  largest dot product with the flight. No per-block rules: a spike's thickness stays its default. Only allowed values; a tie keeps the current value; other properties untouched. Set once,
   never changed in flight; vanilla places the entity's state as is.
 - **Display** (`ThrowDisplay.wanted`): any thrown state with `hasOffsetFunction()`.
 
@@ -48,8 +48,7 @@ and the slime bounce and honey sticking, which are surface rules independent of 
 3. Each tick, before vanilla moves it, `Flight` handles hitting a mob/player and TNT's impact fuse
    (via `PrimedTntMixin`, only in the impact modes). In HELD_FUSE_IMPACT it first puts the fuse
    back to 80 so it never runs out, and at the 15 s limit removes the TNT and drops one TNT item.
-4. After vanilla moves it, `Settle` handles what it hit. First `Settle.impact`: shatter (dripstone, left
-   to vanilla's landing), then honey (`Settle.sticks`): on a real collision this tick, if the thrown
+4. After vanilla moves it, `Settle` handles what it hit. First honey (`Settle.sticks`): on a real collision this tick, if the thrown
    block is honey or it touches a honey face (any side, `touching` with the margin box), it stops dead
    and `stick` places it in its own cell when `stickyPlaceable` (replaceable, not a moving piston, and
    `canSurvive`; no "would keep falling" check, so it may hang unsupported). Honey beats slime both
@@ -73,18 +72,18 @@ and the slime bounce and honey sticking, which are surface rules independent of 
    block or is out of reach (or a heavy block is stuck). A non-heavy block hops (the old small hop
    scaled by `hopScale`) only for a step up or after 3 ticks moving under 0.01 block, then slides
    again; only blocks that `climbs` look a step up; heavy blocks never hop. A slime bounce forgets the spot. No spot: it hands it to vanilla. 15 s limit.
-6. Vanilla does the rest: damage, placing, shattering, exploding.
+6. Vanilla does the rest: damage, placing (or breaking and dropping a block that can't survive there, such as a spike pointing down onto an open floor), exploding.
 
 ## Display for column-offset blocks
 A vanilla client draws a falling block with the random model offset of the block column it is in,
-so a thrown block whose model has one (`hasOffsetFunction()`: pointed dripstone, flowers, modded
+so a thrown block whose model has one (`hasOffsetFunction()`: spikes, flowers, modded
 offset blocks) would jump sideways every column. So `ThrowDisplay` draws it with a vanilla
 `block_display` instead (the thrown state exactly as it flies, turned, never waterlogged,
 translated by (-0.5, 0, -0.5) so it is centred, teleport_duration 2 ticks so it glides, tag
 `throwableblocks_display`). Blocks without an offset have no display and are drawn as the falling block. It is added just
 before the falling block, and the falling block's spawn packet (`getAddEntityPacket`, the
 `Block.getId` call wrapped) then says air, so clients draw nothing for the real entity; the real
-one still does all flying, damage and shattering. At the end of every falling-block tick the
+one still does all flying, damage and landing. At the end of every falling-block tick the
 display is moved to it. It is removed with the falling block (any removal, via `Entity.setRemoved`),
 when it stops ticking, on chunk unload and on server stop; if it goes missing while the block still
 flies, a new one is made. Displays are never saved (`Entity.shouldBeSaved` and `Entity.save` answer
@@ -104,9 +103,9 @@ left), on entity removal, chunk unload and server stop; caps are 32 total, 4 per
 common/src/main/java/xyz/pyrehaven/throwableblocks/
   ThrowableBlocks.java   start-up wiring (Registrar), config load at server start, use-item hook
   Config.java            config/throwable-blocks.json: sneakToThrow, TNT options, throwableBlocks; parse, write, load
-  Throwables.java        the 33 default blocks, the table built from the config, kind (weight, damage) from hardness, shattering, light level, surface rules
+  Throwables.java        the 34 default blocks, the table built from the config, kind (weight, damage) from hardness, light level, surface rules
   Thrower.java           leaves the hand: sneak gate, checks, TNT mode, launch, turn, spawn, sound, cooldown
-  Orient.java            turns the thrown state to its flight (vertical_direction, axis, facing)
+  Orient.java            turns the thrown state to its flight (axis, any direction property)
   Flight.java            hit a mob/player, TNT impact, held fuse, held-fuse timeout
   Settle.java            slime bounce, wall tap and hop by weight, ice slide, honey, landing, settle slide/hop, timeout
   Jitter.java            tiny random kick, turn and tie pick (1/16 block) so piles spread out
