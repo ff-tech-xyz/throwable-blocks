@@ -1,7 +1,6 @@
 package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
@@ -141,22 +140,21 @@ final class ThrowablesTest {
         assertEquals(0.0, Throwables.Kind.damagePerBlock(Throwables.Weight.NORMAL));
         assertEquals(1.0, Throwables.Kind.damagePerBlock(new Throwables.Weight(2.25)), 1e-12);
         assertEquals(2.0, Throwables.Kind.damagePerBlock(Throwables.Weight.HEAVY), 1e-12);
-        assertEquals(plain(Throwables.Weight.LIGHT), Throwables.Kind.of(Throwables.Weight.LIGHT, false));
-        assertEquals(plain(Throwables.Weight.NORMAL), Throwables.Kind.of(Throwables.Weight.NORMAL, false));
-        assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false),
-                Throwables.Kind.of(Throwables.Weight.HEAVY, false));
-        Throwables.Kind between = Throwables.Kind.of(new Throwables.Weight(2.25), false);
+        assertEquals(plain(Throwables.Weight.LIGHT), Throwables.Kind.of(Throwables.Weight.LIGHT));
+        assertEquals(plain(Throwables.Weight.NORMAL), Throwables.Kind.of(Throwables.Weight.NORMAL));
+        assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40),
+                Throwables.Kind.of(Throwables.Weight.HEAVY));
+        Throwables.Kind between = Throwables.Kind.of(new Throwables.Weight(2.25));
         assertEquals(1.0, between.damagePerBlock(), 1e-12);
         assertEquals(40, between.maxDamage());
-        assertFalse(between.shatters());
     }
 
     @Test
     void addedBlocksGetTheirWeightFromHardness() {
         Map<Block, Throwables.Kind> built = Throwables.build(List.of("minecraft:obsidian", "minecraft:stone",
                 "minecraft:dirt", "minecraft:bedrock", "minecraft:glass"));
-        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY, false), built.get(Blocks.OBSIDIAN));
-        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY, false), built.get(Blocks.BEDROCK));
+        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY), built.get(Blocks.OBSIDIAN));
+        assertEquals(Throwables.Kind.of(Throwables.Weight.HEAVY), built.get(Blocks.BEDROCK));
         assertEquals(plain(Throwables.Weight.LIGHT), built.get(Blocks.DIRT));
         Throwables.Kind stone = built.get(Blocks.STONE);
         assertEquals(1.5 + 0.9 / 4.4 * 1.5, stone.weight().value(), 1e-6);
@@ -180,7 +178,7 @@ final class ThrowablesTest {
     void theFormerSpecialsGetExactlyTheHardnessNumbers() {
         // Anvils: hardness 5, as heavy as it gets, the anvil's 2 per block up to 40, slowest throw.
         for (String name : List.of("anvil", "chipped_anvil", "damaged_anvil")) {
-            assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40, false), kind(name), name);
+            assertEquals(new Throwables.Kind(Throwables.Weight.HEAVY, 2.0, 40), kind(name), name);
             assertTrue(kind(name).weight().heavy(), name);
             assertEquals(0.4, kind(name).weight().speed(), 1e-9, name);
         }
@@ -192,32 +190,15 @@ final class ThrowablesTest {
         // Gravel (0.6): the last weight that does no damage.
         assertEquals(plain(Throwables.Weight.NORMAL), kind("gravel"));
         assertEquals(0.8, kind("gravel").weight().speed(), 1e-9);
-        // Pointed dripstone (1.5): a little heavier than gravel, a little damage, and it shatters.
+        // Pointed dripstone (1.5): a little heavier than gravel, a little damage.
         Throwables.Kind dripstone = kind("pointed_dripstone");
         double weight = 1.5 + 0.9 / 4.4 * 1.5;
         assertEquals(weight, dripstone.weight().value(), 1e-6);
         assertEquals(2.0 * (weight - 1.5) / 1.5, dripstone.damagePerBlock(), 1e-6);
         assertEquals(0.409, dripstone.damagePerBlock(), 1e-3);
         assertEquals(40, dripstone.maxDamage());
-        assertTrue(dripstone.shatters());
         assertFalse(dripstone.weight().heavy());
-        assertEquals(14, Throwables.lightLevel(Thrower.fallingState(Blocks.END_ROD)));
-    }
-
-    @Test
-    void onlyPointedDripstoneShatters() {
-        for (Block block : BuiltInRegistries.BLOCK) {
-            assertEquals(block == Blocks.POINTED_DRIPSTONE, Throwables.Kind.of(block).shatters(),
-                    BuiltInRegistries.BLOCK.getKey(block).toString());
-        }
-        use(with("minecraft:stone"));
-        for (Block block : BuiltInRegistries.BLOCK) {
-            Throwables.Kind kind = Throwables.throwable(block);
-            if (kind != null) {
-                assertEquals(block == Blocks.POINTED_DRIPSTONE, kind.shatters(),
-                        BuiltInRegistries.BLOCK.getKey(block).toString());
-            }
-        }
+        assertEquals(14, Throwables.lightLevel(Blocks.END_ROD.defaultBlockState()));
     }
 
     @Test
@@ -238,7 +219,7 @@ final class ThrowablesTest {
     @Test
     void theDefaultsGiveTheirOwnVanillaLight() {
         for (String name : EXPECTED) {
-            BlockState flying = Thrower.fallingState(block(name));
+            BlockState flying = block(name).defaultBlockState();
             assertEquals(flying.getLightEmission(), Throwables.lightLevel(flying), name);
             if (FROGLIGHTS.contains(name)) {
                 assertEquals(15, Throwables.lightLevel(flying), name);
@@ -296,7 +277,7 @@ final class ThrowablesTest {
             Block block = block(name);
             use(with("minecraft:" + name));
             assertNotNull(Throwables.throwable(block), name);
-            BlockState flying = Thrower.fallingState(block);
+            BlockState flying = block.defaultBlockState();
             assertTrue(Throwables.lightLevel(flying) > 0, name);
             assertEquals(flying.getLightEmission(), Throwables.lightLevel(flying), name);
         }
@@ -321,7 +302,6 @@ final class ThrowablesTest {
         assertFalse(honey.weight().heavy());
         assertEquals(0.0, honey.damagePerBlock());
         assertEquals(0, honey.maxDamage());
-        assertFalse(honey.shatters());
         assertEquals(plain(Throwables.Weight.LIGHT), Throwables.defaultKinds().get("honey_block"));
         assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
         assertFalse(Throwables.sticky(Blocks.SLIME_BLOCK));
@@ -330,23 +310,10 @@ final class ThrowablesTest {
     }
 
     @Test
-    void spikesFlyPointingDown() {
-        for (Block block : BuiltInRegistries.BLOCK) {
-            BlockState state = Thrower.fallingState(block);
-            if (state.hasProperty(BlockStateProperties.VERTICAL_DIRECTION)) {
-                assertEquals(Direction.DOWN, state.getValue(BlockStateProperties.VERTICAL_DIRECTION),
-                        BuiltInRegistries.BLOCK.getKey(block).toString());
-            }
-        }
-        assertEquals(Blocks.SAND.defaultBlockState(), Thrower.fallingState(Blocks.SAND));
-    }
-
-    @Test
     void anAddedBlockFliesByItsHardness() {
         use(with("minecraft:stone"));
         Throwables.Kind stone = kind("stone");
-        assertEquals(Throwables.Kind.of(Throwables.Weight.fromHardness(1.5F), false), stone);
-        assertFalse(stone.shatters());
+        assertEquals(Throwables.Kind.of(Throwables.Weight.fromHardness(1.5F)), stone);
         use(with("minecraft:dirt"));
         assertEquals(plain(Throwables.Weight.LIGHT), kind("dirt"));
         assertEquals(0, Throwables.lightLevel(Blocks.STONE.defaultBlockState()));
@@ -411,7 +378,7 @@ final class ThrowablesTest {
     }
 
     private static Throwables.Kind plain(Throwables.Weight weight) {
-        return new Throwables.Kind(weight, 0.0, 0, false);
+        return new Throwables.Kind(weight, 0.0, 0);
     }
 
     /**
@@ -422,7 +389,7 @@ final class ThrowablesTest {
         Block block = block(name);
         Throwables.Weight weight = Throwables.Weight.fromHardness(block.defaultDestroyTime());
         double damage = weight.value() <= 1.5 ? 0.0 : 2.0 * Math.min(1.0, (weight.value() - 1.5) / 1.5);
-        return new Throwables.Kind(weight, damage, damage > 0.0 ? 40 : 0, name.equals("pointed_dripstone"));
+        return new Throwables.Kind(weight, damage, damage > 0.0 ? 40 : 0);
     }
 
     private static Throwables.Kind kind(String name) {

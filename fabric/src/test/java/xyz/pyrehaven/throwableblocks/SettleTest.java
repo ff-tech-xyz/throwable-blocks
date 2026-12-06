@@ -369,10 +369,8 @@ final class SettleTest {
         // Wall, ceiling or floor: all just "collided" this tick; what it hit doesn't matter.
         for (boolean touchedHoney : new boolean[] {false, true}) {
             assertTrue(Settle.sticks(true, touchedHoney, true));
-            assertEquals(Settle.Impact.STICK, Settle.impact(false, true, touchedHoney, true));
         }
         assertFalse(Settle.sticks(true, false, false), "still flying: no stick");
-        assertEquals(Settle.Impact.NORMAL, Settle.impact(false, true, false, false));
     }
 
     @Test
@@ -381,7 +379,7 @@ final class SettleTest {
         Settle.AxisHit bounce = Settle.axisHit(-0.8, Settle.bounceShare(false, SLIME_SHARE, 0.0), LIGHT, false);
         assertTrue(bounce.kicks());
         // ...but thrown honey hitting slime sticks first (honey wins).
-        assertEquals(Settle.Impact.STICK, Settle.impact(false, true, false, true));
+        assertTrue(Settle.sticks(true, false, true));
     }
 
     @Test
@@ -391,7 +389,6 @@ final class SettleTest {
         assertTrue(bounce.kicks());
         // ...but a honey face catches it.
         assertTrue(Settle.sticks(false, true, true));
-        assertEquals(Settle.Impact.STICK, Settle.impact(false, false, true, true));
     }
 
     @Test
@@ -400,19 +397,17 @@ final class SettleTest {
         // touch box covers every face, and any real collision with honey in it sticks.
         for (String face : List.of("top", "side", "bottom")) {
             assertTrue(Settle.sticks(false, true, true), face);
-            assertEquals(Settle.Impact.STICK, Settle.impact(false, false, true, true), face);
         }
         // Gliding past honey without colliding with anything doesn't count.
         assertFalse(Settle.sticks(false, true, false));
-        assertEquals(Settle.Impact.NORMAL, Settle.impact(false, false, true, false));
     }
 
     @Test
     void nothingHoneyMeansTheNormalRules() {
         assertFalse(Settle.sticks(false, false, true));
         assertFalse(Settle.sticks(false, false, false));
-        assertEquals(Settle.Impact.NORMAL, Settle.impact(false, false, false, true));
-        assertEquals(Settle.Impact.NORMAL, Settle.impact(false, false, false, false));
+        assertFalse(Settle.sticks(false, false, true));
+        assertFalse(Settle.sticks(false, false, false));
     }
 
     @Test
@@ -431,25 +426,17 @@ final class SettleTest {
     }
 
     @Test
-    void shatterComesFirstThenStickThenEverythingElse() {
-        // A shattering block (dripstone) is left to vanilla's landing, honey or not.
-        for (boolean honey : new boolean[] {false, true}) {
-            for (boolean touched : new boolean[] {false, true}) {
-                for (boolean collided : new boolean[] {false, true}) {
-                    assertEquals(Settle.Impact.SHATTER, Settle.impact(true, honey, touched, collided));
-                }
-            }
-        }
-        // Stick runs before every bounce, wall tap, floor/ice, jitter or settle-slide rule: those
-        // only run on NORMAL, and these hits would all have triggered one of them.
+    void stickComesBeforeEverythingElse() {
+        // Stick runs before every bounce, wall tap, floor/ice, jitter or settle-slide rule, and these
+        // hits would all have triggered one of them.
         assertTrue(Settle.axisHit(1.2, 0.0, LIGHT, true).wallTap(), "a wall tap");
         assertTrue(Settle.groundSpeed(LANDING_SPEED, ICE, LIGHT) > 0, "an ice slide");
         assertTrue(Settle.floorRule(false, false, true, 0.0), "the floor rule");
         assertFalse(Settle.floorRule(true, false, true, 0.0), "a settle slide");
-        assertEquals(Settle.Impact.STICK, Settle.impact(false, false, true, true), "wall/floor/ice into honey");
-        assertEquals(Settle.Impact.STICK, Settle.impact(false, true, false, true), "thrown honey");
+        assertTrue(Settle.sticks(false, true, true), "wall/floor/ice into honey");
+        assertTrue(Settle.sticks(true, false, true), "thrown honey");
         // While settle-sliding the floor collides every tick, so sliding into honey sticks too.
-        assertEquals(Settle.Impact.STICK, Settle.impact(false, false, true, true), "settle slide into honey");
+        assertTrue(Settle.sticks(false, true, true), "settle slide into honey");
     }
 
     private static double slide(double speed, double friction, Throwables.Weight weight) {

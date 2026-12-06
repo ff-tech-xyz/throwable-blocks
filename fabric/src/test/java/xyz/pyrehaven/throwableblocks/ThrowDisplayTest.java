@@ -51,7 +51,7 @@ final class ThrowDisplayTest {
 
     @Test
     void onlyBlocksWithAPerColumnOffsetGetADisplay() {
-        assertTrue(ThrowDisplay.wanted(Thrower.fallingState(Blocks.POINTED_DRIPSTONE)));
+        assertTrue(ThrowDisplay.wanted(Blocks.POINTED_DRIPSTONE.defaultBlockState()));
         assertTrue(ThrowDisplay.wanted(flying(Blocks.POINTED_DRIPSTONE, new Vec3(0.3, 0.2, 0.9))));
         assertTrue(ThrowDisplay.wanted(Blocks.POPPY.defaultBlockState()), "flowers are offset too");
         for (Block block : List.of(Blocks.SAND, Blocks.TNT, Blocks.ANVIL, Blocks.OAK_LOG, Blocks.GLOWSTONE,
@@ -66,8 +66,7 @@ final class ThrowDisplayTest {
         BlockState shown = ThrowDisplay.shownState(flying);
         assertEquals(flying, shown);
         assertTrue(shown.is(Blocks.POINTED_DRIPSTONE));
-        assertEquals(Direction.DOWN, shown.getValue(BlockStateProperties.VERTICAL_DIRECTION));
-        assertEquals("tip", ThrowerTest.named(shown, "thickness"));
+        assertEquals(Direction.UP, shown.getValue(BlockStateProperties.VERTICAL_DIRECTION), "a flat throw keeps it");
         assertFalse(shown.getValue(BlockStateProperties.WATERLOGGED));
         BlockState wet = flying.setValue(BlockStateProperties.WATERLOGGED, true);
         assertEquals(flying, ThrowDisplay.shownState(wet), "never waterlogged");
@@ -99,7 +98,7 @@ final class ThrowDisplayTest {
     }
 
     private static BlockState flying(Block block, Vec3 flight) {
-        return Orient.toFlight(Thrower.fallingState(block), flight);
+        return Orient.toFlight(block.defaultBlockState(), flight);
     }
 
     @Test

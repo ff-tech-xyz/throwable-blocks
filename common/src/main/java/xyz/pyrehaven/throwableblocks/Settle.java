@@ -52,8 +52,7 @@ import java.util.function.Predicate;
  * stuck carry a tiny random variation ({@link Jitter}, about 1/16 block) so piles spread out; wall
  * taps, floor landings and an unhindered settle slide don't.
  *
- * <p>Also, before any of the above ({@link #impact}): blocks set to shatter break on their first
- * landing like a falling stalactite, and honey is sticky. A thrown honey block stops dead on its
+ * <p>Also, before any of the above ({@link #sticks}): honey is sticky. A thrown honey block stops dead on its
  * first collision with anything, and any thrown block that hits a honey face (top, side or bottom)
  * does too; either is placed in the cell it is in, unsupported if need be (on a wall, under a
  * ceiling; see {@link #stickyPlaceable}). Gravity blocks placed that way then fall as vanilla falling
@@ -127,13 +126,6 @@ public final class Settle {
     record WallStep(boolean zeroNow, boolean zeroNext) {}
 
     /**
-     * Which rule a tick after the move starts with, in order: a shattering block is left to vanilla's
-     * landing, a sticky hit stops dead and places, anything else runs the bounce, wall-tap, floor,
-     * ice and settle-slide rules ({@link #NORMAL}).
-     */
-    enum Impact { SHATTER, STICK, NORMAL }
-
-    /**
      * Runs right after vanilla moves the block each tick. {@code before} is the motion it tried to
      * move with, so bounces can send that speed back the way it came.
      */
@@ -146,13 +138,8 @@ public final class Settle {
         boolean collided = block.horizontalCollision || block.verticalCollision;
         boolean thrownIsHoney = Throwables.sticky(block.getBlockState().getBlock());
         // Only a real collision this tick counts as hitting honey, never just flying past it.
-        boolean touchedHoney = collided && !kind.shatters()
-                && touching(level, block, state -> Throwables.sticky(state.getBlock()));
-        Impact impact = impact(kind.shatters(), thrownIsHoney, touchedHoney, collided);
-        if (impact == Impact.SHATTER) {
-            return;
-        }
-        if (impact == Impact.STICK && stick(level, block)) {
+        boolean touchedHoney = collided && touching(level, block, state -> Throwables.sticky(state.getBlock()));
+        if (sticks(thrownIsHoney, touchedHoney, collided) && stick(level, block)) {
             return;
         }
         // Not sticky, or the cell can't take it: the normal rules.
@@ -233,18 +220,8 @@ public final class Settle {
     }
 
     /**
-     * The first rule this tick: shatter, then sticky honey, before every bounce, wall tap, floor,
-     * ice, jitter or settle-slide rule.
-     */
-    static Impact impact(boolean shatters, boolean thrownIsHoney, boolean touchedHoney, boolean collided) {
-        if (shatters) {
-            return Impact.SHATTER;
-        }
-        return sticks(thrownIsHoney, touchedHoney, collided) ? Impact.STICK : Impact.NORMAL;
-    }
-
-    /**
-     * Whether it sticks this tick: only on a real collision (a wall, ceiling or floor, slime too),
+     * Whether it sticks this tick, before every bounce, wall tap, floor, ice, jitter or settle-slide
+     * rule: only on a real collision (a wall, ceiling or floor, slime too),
      * and only if the thrown block is honey or what it hit (on any face) is honey.
      */
     static boolean sticks(boolean thrownIsHoney, boolean touchedHoney, boolean collided) {
@@ -253,16 +230,15 @@ public final class Settle {
 
     /**
      * Wraps vanilla's "has it landed?" check. Answering true hands the block to vanilla, which places
-     * it (or, for shattering blocks, breaks it). Answering false keeps it moving.
+     * it. Answering false keeps it moving.
      */
     public static boolean readyToLand(FallingBlockEntity block, boolean vanillaOnGround, boolean dropCancelled) {
         if (!vanillaOnGround || !(block.level() instanceof ServerLevel level)) {
             return vanillaOnGround;
         }
-        Throwables.Kind kind = kindOf(block);
-        if (kind.shatters() || dropCancelled) {
+        if (dropCancelled) {
             ThrowLight.release(stateOf(block));
-            // A spike breaks on landing; an anvil that vanilla already wore out disappears. Both vanilla.
+            // An anvil that vanilla already wore out disappears, the vanilla way.
             return true;
         }
         ThrownState state = stateOf(block);
@@ -281,7 +257,7 @@ public final class Settle {
             state.clearSettle();
             return true;
         }
-        if (settleToward(level, block, state, here, kind.weight())) {
+        if (settleToward(level, block, state, here, kindOf(block).weight())) {
             return false;
         }
         // No spot nearby: hand it to vanilla, which places it or drops it as an item.

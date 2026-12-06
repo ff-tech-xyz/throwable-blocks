@@ -15,7 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -101,7 +100,7 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         Vec3 launch = aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z);
-        BlockState flying = Orient.toFlight(fallingState(block), launch);
+        BlockState flying = Orient.toFlight(block.defaultBlockState(), launch);
         Entity thrown = create(level, player, flying, kind, tntMode);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
@@ -161,25 +160,6 @@ public final class Thrower {
     /** Whether a thrown falling block of this kind turns on vanilla's falling-block damage. */
     static boolean hurtsEntities(Throwables.Kind kind) {
         return kind.damagePerBlock() > 0;
-    }
-
-    /**
-     * The block as it flies before it is turned to its flight ({@link Orient#toFlight}): its default
-     * state, and for spikes (pointed dripstone, or any block with a tip direction) a tip pointing
-     * down, like a vanilla falling stalactite.
-     */
-    static BlockState fallingState(Block block) {
-        return Orient.pointDown(block.defaultBlockState());
-    }
-
-    /** Sets a property by its saved name and value; the state is unchanged if either doesn't exist. */
-    static BlockState withNamed(BlockState state, String property, String value) {
-        Property<?> found = state.getBlock().getStateDefinition().getProperty(property);
-        return found == null ? state : withValue(state, found, value);
-    }
-
-    private static <T extends Comparable<T>> BlockState withValue(BlockState state, Property<T> property, String value) {
-        return property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(state);
     }
 
     /** Moves the new entity onto the aim line in front of the player; false if a wall leaves no room. */

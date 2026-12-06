@@ -15,8 +15,7 @@ import java.util.Map;
  * Which blocks can be thrown, their weight and damage, and the surface rules (slime bounces, honey
  * sticks). The 33 built-in blocks are {@link #defaultIds()}; the blocks actually throwable are the
  * config's list. Every block, built-in or modded, gets its weight, speed and damage from its
- * hardness alone ({@link Kind#of(Block)}); only behaviour (slime, honey, TNT, dripstone shattering)
- * is special-cased, never numbers. Blocks are
+ * hardness alone ({@link Kind#of(Block)}); only behaviour (slime, honey, TNT) is special-cased, never numbers. Blocks are
  * looked up by id, never at class-load, because registries aren't filled yet when this class
  * loads on every loader, and some ids (the concrete powders) aren't separate {@code Blocks}
  * fields on every supported version. Until the config loads, the defaults are used.
@@ -82,27 +81,27 @@ public final class Throwables {
     }
 
     /**
-     * How a listed block flies: its weight, vanilla falling-block damage (0 = none), both from its
-     * hardness, and whether it shatters on landing (pointed dripstone only, a falling stalactite).
+     * How a listed block flies: its weight and vanilla falling-block damage (0 = none), both from its
+     * hardness.
      */
-    public record Kind(Weight weight, double damagePerBlock, int maxDamage, boolean shatters) {
+    public record Kind(Weight weight, double damagePerBlock, int maxDamage) {
         /** Damage per block fallen of the heaviest blocks: the anvil's. */
         static final double HEAVY_DAMAGE = 2.0;
         /** Most damage one falling block does (vanilla's cap for anvils and stalactites). */
         static final int MAX_DAMAGE = 40;
 
-        /** Any block: weight from its hardness, damage from that weight, shattering only for dripstone. */
+        /** Any block: weight from its hardness, damage from that weight. */
         static Kind of(Block block) {
-            return of(weightOf(block), block == Blocks.POINTED_DRIPSTONE);
+            return of(weightOf(block));
         }
 
         /**
          * Damage by weight: none up to {@link Weight#NORMAL} (sand, gravel, slime...), then evenly up
          * to the anvil's 2 per block at {@link Weight#HEAVY}, capped at {@link #MAX_DAMAGE}.
          */
-        static Kind of(Weight weight, boolean shatters) {
+        static Kind of(Weight weight) {
             double damage = damagePerBlock(weight);
-            return new Kind(weight, damage, damage > 0.0 ? MAX_DAMAGE : 0, shatters);
+            return new Kind(weight, damage, damage > 0.0 ? MAX_DAMAGE : 0);
         }
 
         static double damagePerBlock(Weight weight) {

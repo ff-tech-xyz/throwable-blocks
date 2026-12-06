@@ -38,16 +38,34 @@ final class OrientTest {
     }
 
     @Test
-    void spikesPointDownAsATipWhicheverWayTheyFly() {
-        for (Vec3 flight : FLIGHTS) {
-            BlockState turned = Orient.toFlight(Blocks.POINTED_DRIPSTONE.defaultBlockState(), flight);
-            assertEquals(Direction.DOWN, turned.getValue(BlockStateProperties.VERTICAL_DIRECTION), flight.toString());
-            assertEquals("tip", ThrowerTest.named(turned, "thickness"));
-            assertFalse(turned.getValue(BlockStateProperties.WATERLOGGED), "waterlogged left as it is");
+    void spikesPointAlongTheFlightLikeAnyOtherDirection() {
+        for (BlockState spike : spikes()) {
+            BlockState down = Orient.toFlight(spike, DOWN);
+            assertEquals(Direction.DOWN, down.getValue(BlockStateProperties.VERTICAL_DIRECTION), spike.toString());
+            assertEquals(Direction.DOWN, Orient.toFlight(spike, new Vec3(0.9, -0.2, 0.3))
+                    .getValue(BlockStateProperties.VERTICAL_DIRECTION), "a slightly downward throw");
+            assertEquals(Direction.UP, Orient.toFlight(down, UP).getValue(BlockStateProperties.VERTICAL_DIRECTION));
+            assertEquals(Direction.UP, Orient.toFlight(down, new Vec3(-0.5, 0.1, 0.7))
+                    .getValue(BlockStateProperties.VERTICAL_DIRECTION), "a slightly upward throw");
+            // A flat throw ties up and down: it keeps what it had, like a horizontal facing thrown straight up.
+            assertSame(spike, Orient.toFlight(spike, EAST));
+            assertSame(down, Orient.toFlight(down, SOUTH));
+            for (Vec3 flight : FLIGHTS) {
+                BlockState turned = Orient.toFlight(spike, flight);
+                assertEquals(ThrowerTest.named(spike, "thickness"), ThrowerTest.named(turned, "thickness"),
+                        "thickness left at the default");
+                assertFalse(turned.getValue(BlockStateProperties.WATERLOGGED), "waterlogged left as it is");
+            }
         }
-        BlockState up = Blocks.POINTED_DRIPSTONE.defaultBlockState()
-                .setValue(BlockStateProperties.VERTICAL_DIRECTION, Direction.UP);
-        assertEquals(Direction.DOWN, Orient.toFlight(up, UP).getValue(BlockStateProperties.VERTICAL_DIRECTION));
+    }
+
+    /** Pointed dripstone, and the sulfur spike where the version has it (26.2 on); found by id. */
+    private static List<BlockState> spikes() {
+        return java.util.stream.Stream.of("pointed_dripstone", "sulfur_spike")
+                .map(net.minecraft.resources.Identifier::withDefaultNamespace)
+                .filter(BuiltInRegistries.BLOCK::containsKey)
+                .map(id -> BuiltInRegistries.BLOCK.getValue(id).defaultBlockState())
+                .toList();
     }
 
     @Test
@@ -146,8 +164,7 @@ final class OrientTest {
                 assertSame(block, turned.getBlock());
                 for (Property<?> property : turned.getProperties()) {
                     assertTrue(allowed(turned, property), block + " " + property.getName() + " at " + flight);
-                    boolean turnable = property.getName().equals("facing") || property.getName().equals("axis")
-                            || property.getName().equals("vertical_direction") || property.getName().equals("thickness");
+                    boolean turnable = property.getValueClass() == Direction.class || property.getName().equals("axis");
                     if (!turnable) {
                         assertEquals(state.getValue(property), turned.getValue(property),
                                 block + " " + property.getName() + " is left alone");

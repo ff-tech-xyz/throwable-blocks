@@ -25,17 +25,17 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Draws a thrown block whose model is offset per block column (pointed dripstone, flowers, modded
- * blocks with an offset) with a vanilla {@code block_display} instead of the falling block. A
- * vanilla client draws a falling block with the random model offset of the block column it is
- * in, so such a block jumps sideways every column it crosses; a block display has no such offset
- * and glides between positions. It shows the thrown block exactly as it flies (turned to its
- * flight, see {@link Orient}), only never waterlogged. The real falling block still does all the flying, damage,
- * landing and shattering; its spawn packet just tells clients it is air, so they draw nothing for
- * it (see {@code FallingBlockEntityMixin}). The display follows it every tick and is removed
- * whenever it goes: landing, shatter, kill, timeout, stops ticking, chunk unload, server stop. It
- * is never saved, so a restart can't leave one behind. Blocks without such an offset (sand, logs,
- * anvils...) and TNT are untouched: the falling block itself is drawn.
+ * Draws a thrown block whose model is offset per block column (flowers, modded blocks with an
+ * offset) with a vanilla {@code block_display} instead of the falling block. A vanilla client draws
+ * a falling block with the random model offset of the block column it is in, so such a block jumps
+ * sideways every column it crosses; a block display has no such offset and glides between
+ * positions. It shows the thrown block exactly as it flies (turned to its flight, see
+ * {@link Orient}), only never waterlogged. The real falling block still does all the flying, damage
+ * and landing; its spawn packet just tells clients it is air, so they draw nothing for it (see
+ * {@code FallingBlockEntityMixin}). The display follows it every tick and is removed whenever it
+ * goes: landing, kill, timeout, stops ticking, chunk unload, server stop. It is never saved, so a
+ * restart can't leave one behind. Blocks without such an offset (sand, logs, anvils...) and TNT are
+ * untouched: the falling block itself is drawn.
  */
 public final class ThrowDisplay {
     /** Scoreboard tag on every display, so they are easy to find (and clean up by hand) in game. */
