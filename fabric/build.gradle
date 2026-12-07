@@ -24,7 +24,7 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
     failOnNoDiscoveredTests = true
-    // Tests read the repository's docs and build files by their repo-root paths.
+    // ModIdTest reads gradle.properties by its repo-root path.
     workingDir = rootProject.projectDir
 }
 

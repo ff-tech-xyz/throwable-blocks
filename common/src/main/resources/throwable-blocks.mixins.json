@@ -4,11 +4,10 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "BlockDisplayInvoker",
+    "BlockDisplayMixin",
     "ChunkMapMixin",
     "DisplayInvoker",
     "DisplayMixin",
-    "EntityDisplayMixin",
-    "EntityThrownMixin",
     "EntityTickingEndMixin",
     "FallingBlockEntityMixin",
     "FallingBlockEntityInvoker",

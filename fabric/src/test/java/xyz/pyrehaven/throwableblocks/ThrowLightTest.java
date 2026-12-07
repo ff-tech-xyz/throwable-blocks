@@ -34,17 +34,17 @@ final class ThrowLightTest {
 
     @Test
     void lightsOnlyGoIntoAirOrAWaterSource() {
-        assertTrue(ThrowLight.placeable(Blocks.AIR.defaultBlockState()));
-        assertTrue(ThrowLight.placeable(Blocks.CAVE_AIR.defaultBlockState()));
-        assertTrue(ThrowLight.placeable(Blocks.VOID_AIR.defaultBlockState()));
-        assertTrue(ThrowLight.placeable(Blocks.WATER.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(flowingWater()));
-        assertFalse(ThrowLight.placeable(Blocks.LAVA.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(Blocks.STONE.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(Blocks.SHORT_GRASS.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(Blocks.SNOW.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(Blocks.BUBBLE_COLUMN.defaultBlockState()));
-        assertFalse(ThrowLight.placeable(Blocks.LIGHT.defaultBlockState()), "another block's light");
+        assertNotNull(ThrowLight.lightFor(Blocks.AIR.defaultBlockState(), 15));
+        assertNotNull(ThrowLight.lightFor(Blocks.CAVE_AIR.defaultBlockState(), 15));
+        assertNotNull(ThrowLight.lightFor(Blocks.VOID_AIR.defaultBlockState(), 15));
+        assertNotNull(ThrowLight.lightFor(Blocks.WATER.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(flowingWater(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.LAVA.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.STONE.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.SHORT_GRASS.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.SNOW.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.BUBBLE_COLUMN.defaultBlockState(), 15));
+        assertNull(ThrowLight.lightFor(Blocks.LIGHT.defaultBlockState(), 15), "another block's light");
 
         BlockState inAir = ThrowLight.lightFor(Blocks.AIR.defaultBlockState(), 15);
         assertNotNull(inAir);
@@ -138,10 +138,10 @@ final class ThrowLightTest {
                 assertTrue(caps.tryTake(someone));
             }
         }
-        assertEquals(32, caps.total());
+        assertEquals(32, caps.total);
         assertFalse(caps.tryTake(UUID.randomUUID()), "33rd light");
         caps.giveBack(alex);
-        assertEquals(3, caps.of(alex));
+        assertEquals(3, (int) caps.perOwner.get(alex));
         assertTrue(caps.tryTake(UUID.randomUUID()), "a released slot is free again");
     }
 
@@ -151,13 +151,13 @@ final class ThrowLightTest {
         ThrownState state = new ThrownState(OWNER, 15);
         state.setLight(ThrowLight.move(world, null, null, new BlockPos(0, 64, 0), 15, caps, OWNER));
         assertNotNull(state.light());
-        assertEquals(1, caps.total());
+        assertEquals(1, caps.total);
         ThrowLight.release(state, world, caps);
-        assertEquals(0, caps.total());
+        assertEquals(0, caps.total);
         assertEquals(0, world.lights());
         assertNull(state.light());
         ThrowLight.release(state, world, caps);
-        assertEquals(0, caps.total());
+        assertEquals(0, caps.total);
     }
 
     @Test

@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ final class ThrowablesTest {
     }
 
     /** The config is global state: every test starts and ends with the default one. */
+    @BeforeEach
     @AfterEach
     void resetToDefaults() {
         Config.use(Config.defaults());
@@ -71,7 +73,7 @@ final class ThrowablesTest {
 
     @Test
     void everyVanillaFallingBlockIsADefault() {
-        Set<String> defaults = Throwables.defaultKinds().keySet();
+        Set<String> defaults = Set.copyOf(Throwables.defaultIds());
         for (Block block : BuiltInRegistries.BLOCK) {
             Identifier id = BuiltInRegistries.BLOCK.getKey(block);
             if (id.getNamespace().equals("minecraft") && block instanceof Fallable) {
@@ -172,11 +174,8 @@ final class ThrowablesTest {
 
     @Test
     void everyDefaultFliesByItsHardnessAlone() {
-        Map<String, Throwables.Kind> kinds = Throwables.defaultKinds();
-        assertEquals(EXPECTED, List.copyOf(kinds.keySet()));
         assertEquals(EXPECTED, Throwables.defaultIds());
         for (String name : EXPECTED) {
-            assertEquals(byHardness(name), kinds.get(name), name);
             assertEquals(byHardness(name), kind(name), name);
         }
     }
@@ -212,15 +211,15 @@ final class ThrowablesTest {
     void slimeStillFullyBouncesButNothingHeavyDoes() {
         Throwables.Kind slime = kind("slime_block");
         assertFalse(slime.weight().heavy());
-        double own = Throwables.ownBounce(Blocks.SLIME_BLOCK);
-        assertEquals(0.8, own);
-        assertEquals(0.8, Settle.bounceShare(slime.weight().heavy(), 0.0, own));
-        assertEquals(0.8, Settle.bounceShare(kind("sand").weight().heavy(), Throwables.bounce(Blocks.SLIME_BLOCK), 0.0));
+        double share = Throwables.slimeBounce(Blocks.SLIME_BLOCK);
+        assertEquals(0.8, share);
+        assertTrue(Bounce.axisHit(-0.8, share, slime.weight(), false).kicks());
+        assertTrue(Bounce.axisHit(-0.8, share, kind("sand").weight(), false).kicks());
         Throwables.Kind anvil = kind("anvil");
         assertTrue(anvil.weight().heavy());
-        assertEquals(0.0, Settle.bounceShare(anvil.weight().heavy(), Throwables.bounce(Blocks.SLIME_BLOCK), 0.0));
+        assertFalse(Bounce.axisHit(-0.8, share, anvil.weight(), false).kicks());
         // Slime as heavy as an anvil (hardness 5 or more) would never full-bounce either.
-        assertEquals(0.0, Settle.bounceShare(Throwables.Weight.fromHardness(5.0F).heavy(), 0.0, own));
+        assertFalse(Bounce.axisHit(-0.8, share, Throwables.Weight.fromHardness(5.0F), false).kicks());
     }
 
     @Test
@@ -292,10 +291,10 @@ final class ThrowablesTest {
 
     @Test
     void slimeBouncesAndHoneySticks() {
-        assertEquals(0.8, Throwables.bounce(Blocks.SLIME_BLOCK));
+        assertEquals(0.8, Throwables.slimeBounce(Blocks.SLIME_BLOCK));
         // Only slime gives a full bounce; everything else is an ordinary hit.
-        assertEquals(0.0, Throwables.bounce(Blocks.STONE));
-        assertEquals(0.0, Throwables.bounce(Blocks.SAND));
+        assertEquals(0.0, Throwables.slimeBounce(Blocks.STONE));
+        assertEquals(0.0, Throwables.slimeBounce(Blocks.SAND));
         for (Block block : BuiltInRegistries.BLOCK) {
             assertEquals(block == Blocks.HONEY_BLOCK, Throwables.sticky(block), BuiltInRegistries.BLOCK.getKey(block).toString());
         }
@@ -309,11 +308,9 @@ final class ThrowablesTest {
         assertFalse(honey.weight().heavy());
         assertEquals(0.0, honey.damagePerBlock());
         assertEquals(0, honey.maxDamage());
-        assertEquals(plain(Throwables.Weight.LIGHT), Throwables.defaultKinds().get("honey_block"));
         assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
         assertFalse(Throwables.sticky(Blocks.SLIME_BLOCK));
-        assertEquals(0.0, Throwables.bounce(Blocks.HONEY_BLOCK));
-        assertEquals(0.0, Throwables.ownBounce(Blocks.HONEY_BLOCK));
+        assertEquals(0.0, Throwables.slimeBounce(Blocks.HONEY_BLOCK));
     }
 
     @Test
@@ -347,14 +344,13 @@ final class ThrowablesTest {
             assertEquals(byHardness(name), kind(name), name);
         }
         assertEquals(15, Throwables.lightLevel(Blocks.GLOWSTONE.defaultBlockState()));
-        assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
+        assertEquals(0.8, Throwables.slimeBounce(Blocks.SLIME_BLOCK));
     }
 
     @Test
     void surfaceRulesDontDependOnTheList() {
         use(new Config(false, List.of()));
-        assertEquals(0.8, Throwables.bounce(Blocks.SLIME_BLOCK));
-        assertEquals(0.8, Throwables.ownBounce(Blocks.SLIME_BLOCK));
+        assertEquals(0.8, Throwables.slimeBounce(Blocks.SLIME_BLOCK));
         assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
     }
 

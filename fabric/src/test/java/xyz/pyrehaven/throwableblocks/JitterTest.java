@@ -79,38 +79,6 @@ final class JitterTest {
     }
 
     @Test
-    void onlyRealBouncesGetAKick() {
-        RandomSource rng = RandomSource.create(5L);
-        // A resting block: gravity's 0.04 a tick, even on slime, is cut to a full stop, so no kick.
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(Settle.axisHit(-0.04, 0.8, Throwables.Weight.LIGHT, false).kicks(), rng));
-        // Heavy blocks never full-bounce, so never get kicked.
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(
-                Settle.axisHit(-0.8, Settle.bounceShare(true, 0.8, 0.0), Throwables.Weight.HEAVY, false).kicks(), rng));
-        // A real slime bounce gets a fresh kick each time, within one pixel.
-        boolean real = Settle.axisHit(-0.8, 0.8, Throwables.Weight.LIGHT, false).kicks();
-        assertTrue(real);
-        Set<Jitter.Flat> kicks = new HashSet<>();
-        for (int i = 0; i < 50; i++) {
-            Jitter.Flat kick = Jitter.bounceKick(real, rng);
-            assertTrue(Math.abs(kick.x()) <= PIXEL && Math.abs(kick.z()) <= PIXEL, "kick " + kick);
-            kicks.add(kick);
-        }
-        assertTrue(kicks.size() > 40, "kicks must be re-rolled every bounce");
-    }
-
-    @Test
-    void wallTapsAndFloorLandingsGetNoKick() {
-        RandomSource rng = RandomSource.create(6L);
-        Settle.AxisHit wall = Settle.axisHit(1.2, 0.0, Throwables.Weight.LIGHT, true);
-        assertTrue(wall.wallTap());
-        assertFalse(wall.kicks());
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(wall.kicks(), rng));
-        Settle.AxisHit floor = Settle.axisHit(-0.9, 0.0, Throwables.Weight.LIGHT, false);
-        assertEquals(0.0, floor.speed());
-        assertSame(Jitter.Flat.ZERO, Jitter.bounceKick(floor.kicks(), rng));
-    }
-
-    @Test
     void pickChoosesEveryTiedSpotSometimes() {
         RandomSource rng = RandomSource.create(11L);
         List<String> tied = List.of("north", "east", "south");

@@ -31,7 +31,7 @@ import java.util.Map;
  * hardness alone ({@link Kind#of(Block)}); only behaviour (slime, honey, TNT) is special-cased, never numbers. Blocks are
  * looked up by id, never at class-load, because registries aren't filled yet when this class
  * loads on every loader, and some ids (the concrete powders) aren't separate {@code Blocks}
- * fields on every supported version. Until the config loads, the defaults are used.
+ * fields on every supported version. Nothing is throwable until the config has loaded.
  */
 public final class Throwables {
     /** Base throw speed in blocks per tick; a block flies at this divided by its weight. */
@@ -42,9 +42,9 @@ public final class Throwables {
 
     /**
      * How heavy a thrown block is: 1.0 (light, sand) to 3.0 (heavy, anvil). It sets the launch speed
-     * ({@link #THROW_SPEED} / weight), the damage ({@link Kind#damagePerBlock(Weight)}) and, in
-     * {@link Settle}, the wall tap, ice grip and hop. Every block's weight comes from its hardness
-     * ({@link #fromHardness}).
+     * ({@link #THROW_SPEED} / weight), the damage ({@link Kind#damagePerBlock(Weight)}), the wall
+     * tap ({@link Bounce}), ice grip ({@link Surface}) and hop ({@link SettleSlide}). Every
+     * block's weight comes from its hardness ({@link #fromHardness}).
      */
     public record Weight(double value) {
         public static final Weight LIGHT = new Weight(1.0);
@@ -144,27 +144,6 @@ public final class Throwables {
         return ids;
     }
 
-    /**
-     * The built-in throwable blocks and how each flies, in config order. Looks the blocks up, so
-     * only once the registries are filled.
-     */
-    static Map<String, Kind> defaultKinds() {
-        Map<String, Kind> kinds = new java.util.LinkedHashMap<>();
-        for (String path : defaultIds()) {
-            Identifier id = Identifier.withDefaultNamespace(path);
-            kinds.put(path, Kind.of(BuiltInRegistries.BLOCK.getValue(id)));
-        }
-        return kinds;
-    }
-
-    private static Map<Block, Kind> table() {
-        Map<Block, Kind> current = table;
-        if (current == null) {
-            table = current = build(Config.defaults().throwableBlocks());
-        }
-        return current;
-    }
-
     /** Replaces the throwable blocks with this list of ids (from the config). */
     static void rebuild(List<String> ids) {
         table = build(ids);
@@ -222,10 +201,17 @@ public final class Throwables {
         return !Config.defaults().throwableBlocks().contains(id);
     }
 
-    /** How this block flies, or null if it can't be thrown. */
+    /** How this block flies, or null if it can't be thrown (or the config hasn't loaded yet). */
     @Nullable
     public static Kind throwable(Block block) {
-        return table().get(block);
+        Map<Block, Kind> current = table;
+        return current == null ? null : current.get(block);
+    }
+
+    /** How a block in flight flies: its listed kind, or by its hardness if it is no longer listed. */
+    static Kind kindOf(BlockState flying) {
+        Kind kind = throwable(flying.getBlock());
+        return kind != null ? kind : Kind.of(flying.getBlock());
     }
 
     /**
@@ -238,21 +224,17 @@ public final class Throwables {
     }
 
     /**
-     * How much speed something thrown keeps when it bounces fully off this block: slime's share for
-     * slime, 0 for everything else (those only give the tiny wall bounce, see {@link Settle}).
+     * The share of its speed a full bounce keeps when this block is involved, as the thrown block or
+     * as the face it hits: slime's for slime, 0 for everything else (those only give the tiny wall
+     * tap, see {@link Bounce}).
      */
-    public static double bounce(Block block) {
-        return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : 0.0;
-    }
-
-    /** How much speed this block keeps when it bounces off anything (only slime bounces on its own). */
-    public static double ownBounce(Block block) {
+    static double slimeBounce(Block block) {
         return block == Blocks.SLIME_BLOCK ? SLIME_BOUNCE : 0.0;
     }
 
     /**
      * Sticky: a thrown block of this kind stops dead and is placed on its first collision with
-     * anything, and any thrown block that hits it on any face does the same ({@link Settle#sticks}).
+     * anything, and any thrown block that hits it on any face does the same ({@link Surface#stick}).
      */
     public static boolean sticky(Block block) {
         return block == Blocks.HONEY_BLOCK;

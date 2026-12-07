@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -30,6 +31,11 @@ import java.util.UUID;
  * placed: it drops as its item, the way vanilla drops a falling block that can't land.
  */
 public final class Landing {
+    /** After this many ticks (15 s) a thrown block gives up and vanilla drops it as an item. */
+    static final int FLIGHT_LIMIT = 300;
+    /** Vanilla drops a falling block once its in-air time passes 600. */
+    private static final int VANILLA_DROP_TIME = 601;
+
     private Landing() {}
 
     /** What {@link #place} did. */
@@ -40,6 +46,76 @@ public final class Landing {
         DENIED,
         /** The cell can't take it; nothing changed. */
         NO_ROOM
+    }
+
+    /**
+     * Wraps vanilla's "has it landed?" check. Answering true hands the block to vanilla, which places
+     * it (or, for a block that can't stay there, drops it as an item). Answering false keeps it
+     * moving, or means it was dealt with here. It may stop as soon as it is not going up (on ice only
+     * once it has stopped, see {@link Surface}). It is placed where it is if that spot holds it,
+     * else it heads for a spot that does ({@link SettleSlide}), else it is left to vanilla. A
+     * two-block block is always placed (or dropped) here, never by vanilla.
+     */
+    public static boolean readyToLand(FallingBlockEntity block, boolean vanillaOnGround, boolean dropCancelled) {
+        if (!vanillaOnGround || !(block.level() instanceof ServerLevel level)) {
+            return vanillaOnGround;
+        }
+        ThrownState state = stateOf(block);
+        if (dropCancelled) {
+            ThrowLight.release(state);
+            // An anvil that vanilla already wore out disappears, the vanilla way.
+            return true;
+        }
+        Vec3 motion = block.getDeltaMovement();
+        // A settle slide is a deliberate roll: on ice too it places the moment its cell holds it.
+        boolean slippery = !state.settling() && Surface.slippery(Surface.floorFriction(level, block));
+        if (motion.y > 0 || slippery && motion.horizontalDistance() > Surface.STOPPED_SPEED) {
+            // Still going up (a slime bounce), or still sliding on ice.
+            return false;
+        }
+        // Take its own light out of the way before asking whether it can be placed here.
+        // If it moves on instead, the end-of-tick follow puts the light back.
+        ThrowLight.release(state);
+        BlockPos here = block.blockPosition();
+        BlockState flying = block.getBlockState();
+        boolean twoBlock = twoBlock(flying);
+        if (canPlace(level, flying, here)) {
+            state.clearSettle();
+            if (twoBlock) {
+                // Placed whole here, never by vanilla (which would place only its base half).
+                if (place(level, block, state, here) == Placed.NO_ROOM) {
+                    dropAsItem(level, block);
+                }
+                return false;
+            }
+            return true;
+        }
+        if (SettleSlide.toward(level, block, state, here, Throwables.kindOf(flying).weight())) {
+            return false;
+        }
+        state.clearSettle();
+        if (twoBlock) {
+            // No spot for both halves nearby.
+            dropAsItem(level, block);
+            return false;
+        }
+        // No spot nearby: vanilla places it here or drops it as an item.
+        return true;
+    }
+
+    /**
+     * Once it has flown {@link #FLIGHT_LIMIT} ticks, its in-air time is pushed past vanilla's limit so
+     * vanilla drops it as an item. Before that its time runs as vanilla's own, so vanilla's other
+     * check (out of the world, below the bottom or above the top, after 5 s) still drops it.
+     */
+    static void timeOut(FallingBlockEntity block) {
+        if (block.tickCount >= FLIGHT_LIMIT) {
+            block.time = VANILLA_DROP_TIME;
+        }
+    }
+
+    static ThrownState stateOf(FallingBlockEntity block) {
+        return ((ThrownEntity) block).throwableBlocks$thrown();
     }
 
     /**

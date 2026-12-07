@@ -46,13 +46,6 @@ final class ThrowDisplayTest {
     }
 
     @Test
-    void theSpawnPacketSaysAirOnlyWhenADisplayDrawsIt() {
-        assertEquals(0, ThrowDisplay.packetStateId(true, 1234, 0));
-        assertEquals(1234, ThrowDisplay.packetStateId(false, 1234, 0));
-        assertEquals(7, ThrowDisplay.packetStateId(true, 1234, 7));
-    }
-
-    @Test
     void offsetBlocksAndPointableBlocksGetADisplay() {
         assertTrue(ThrowDisplay.wanted(Blocks.POINTED_DRIPSTONE.defaultBlockState()));
         assertTrue(ThrowDisplay.wanted(flying(Blocks.POINTED_DRIPSTONE, new Vec3(0.3, 0.2, 0.9))));
@@ -169,12 +162,12 @@ final class ThrowDisplayTest {
         List<FakeShown> displays = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             FakeShown display = new FakeShown(OVERWORLD, i, 0);
-            ThrowDisplay.track(new ThrownState(OWNER, 0), display);
+            track(new ThrownState(OWNER, 0), display);
             displays.add(display);
         }
-        assertEquals(5, ThrowDisplay.live());
+        assertEquals(5, ThrowDisplay.SHOWN.size());
         ThrowDisplay.releaseAll();
-        assertEquals(0, ThrowDisplay.live());
+        assertEquals(0, ThrowDisplay.SHOWN.size());
         for (FakeShown display : displays) {
             assertEquals(1, display.removed);
         }
@@ -184,15 +177,15 @@ final class ThrowDisplayTest {
     void releasingTwiceRemovesOnce() {
         ThrownState state = new ThrownState(OWNER, 0);
         FakeShown display = new FakeShown(OVERWORLD, 0, 0);
-        ThrowDisplay.track(state, display);
+        track(state, display);
         assertTrue(ThrowDisplay.shown(state));
         ThrowDisplay.release(state);
         assertNull(state.display());
         assertFalse(ThrowDisplay.shown(state));
-        assertEquals(0, ThrowDisplay.live());
+        assertEquals(0, ThrowDisplay.SHOWN.size());
         ThrowDisplay.release(state);
         assertEquals(1, display.removed);
-        assertEquals(0, ThrowDisplay.live());
+        assertEquals(0, ThrowDisplay.SHOWN.size());
         // A block that never had one is fine too.
         ThrowDisplay.release(new ThrownState(OWNER, 0));
     }
@@ -203,23 +196,21 @@ final class ThrowDisplayTest {
         FakeShown nextDoor = new FakeShown(OVERWORLD, 3, 3);
         FakeShown otherLevel = new FakeShown(NETHER, 2, 3);
         ThrownState hereState = new ThrownState(OWNER, 0);
-        ThrowDisplay.track(hereState, here);
-        ThrowDisplay.track(new ThrownState(OWNER, 0), nextDoor);
-        ThrowDisplay.track(new ThrownState(OWNER, 0), otherLevel);
+        track(hereState, here);
+        track(new ThrownState(OWNER, 0), nextDoor);
+        track(new ThrownState(OWNER, 0), otherLevel);
         ThrowDisplay.releaseChunk(OVERWORLD, new ChunkPos(2, 3));
         assertEquals(1, here.removed);
         assertNull(hereState.display());
         assertEquals(0, nextDoor.removed);
         assertEquals(0, otherLevel.removed);
-        assertEquals(2, ThrowDisplay.live());
+        assertEquals(2, ThrowDisplay.SHOWN.size());
     }
 
-    @Test
-    void aDisplayWithoutItsBlockRemovesItself() {
-        assertFalse(ThrowDisplay.orphaned(false, true));
-        assertTrue(ThrowDisplay.orphaned(true, true), "its block is gone");
-        assertTrue(ThrowDisplay.orphaned(false, false), "its block has another display or none");
-        assertTrue(ThrowDisplay.orphaned(true, false));
+    /** Tracks a fake display the way attach tracks a real one. */
+    private static void track(ThrownState state, ThrowDisplay.Shown shown) {
+        state.setDisplay(shown);
+        ThrowDisplay.SHOWN.add(state);
     }
 
     /** A display that only counts how often it was removed. */

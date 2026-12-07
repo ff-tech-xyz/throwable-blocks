@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
  * What a thrown block does each tick before vanilla moves it: when a mob or player is in its path
  * it stops dead and drops onto them (once), and TNT goes off when it touches anything (unless the
  * config turned impact off). With the fuse disabled, thrown TNT's fuse is held in flight, and TNT
- * that never touches anything drops as an item after {@link Settle#FLIGHT_LIMIT}. Damage, landing,
+ * that never touches anything drops as an item after {@link Landing#FLIGHT_LIMIT}. Damage, landing,
  * placing the block, breaking into an item and the explosion are all vanilla's own code.
  */
 public final class Flight {
@@ -28,18 +28,18 @@ public final class Flight {
 
     /**
      * Called by the TNT mixin at the start of a thrown primed TNT's tick. True if it has been
-     * removed (timed out and dropped as an item), so vanilla's tick must not run.
+     * removed, so vanilla's tick must not run: held-fuse TNT that has flown {@link Landing#FLIGHT_LIMIT}
+     * ticks without touching anything (the void) is removed and drops one TNT item, no explosion.
+     * Fused TNT always explodes in time.
      */
     public static boolean beforeTntTick(PrimedTnt tnt, ThrownEntity handle) {
         ThrownState state = handle.throwableBlocks$thrown();
         if (state == null || !(tnt.level() instanceof ServerLevel level)) {
             return false;
         }
+        // Thrown primed TNT always carries its mode (Thrower).
         Thrower.TntMode mode = state.tntMode();
-        if (mode == null) {
-            mode = Thrower.TntMode.FUSE_AND_IMPACT;
-        }
-        if (dropsAsItem(mode, tnt.tickCount)) {
+        if (mode.fuseHeld() && tnt.tickCount >= Landing.FLIGHT_LIMIT) {
             ItemEntity item = new ItemEntity(level, tnt.getX(), tnt.getY(), tnt.getZ(), new ItemStack(Items.TNT));
             item.setDefaultPickUpDelay();
             level.addFreshEntity(item);
@@ -64,14 +64,6 @@ public final class Flight {
      */
     static int heldFuse(Thrower.TntMode mode, int fuse) {
         return mode.fuseHeld() && fuse > 0 ? Thrower.TNT_FUSE_TICKS : fuse;
-    }
-
-    /**
-     * Held-fuse TNT that has flown {@link Settle#FLIGHT_LIMIT} ticks without touching anything (the
-     * void) is removed and drops one TNT item, no explosion. Fused TNT always explodes in time.
-     */
-    static boolean dropsAsItem(Thrower.TntMode mode, int tickCount) {
-        return mode.fuseHeld() && tickCount >= Settle.FLIGHT_LIMIT;
     }
 
     /** Called by the mixins at the start of a thrown falling block's or TNT's tick. */

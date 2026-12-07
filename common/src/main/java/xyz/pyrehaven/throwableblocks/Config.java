@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * {@code config/throwable-blocks.json}: whether throwing needs sneaking, how thrown TNT behaves,
@@ -26,12 +27,13 @@ import java.util.List;
 public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean disableTntFuse,
                      boolean tntExplodeOnImpact, boolean movingLight) {
     public static final String FILE = "throwable-blocks.json";
-    static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
+    static final Logger LOGGER = LoggerFactory.getLogger(ThrowableBlocks.MOD_ID);
     private static final String SNEAK = "sneakToThrow";
     private static final String BLOCKS = "throwableBlocks";
     private static final String NO_FUSE = "disableTntFuse";
     private static final String IMPACT = "tntExplodeOnImpact";
     private static final String LIGHT = "movingLight";
+    private static final Set<String> KEYS = Set.of(SNEAK, BLOCKS, NO_FUSE, IMPACT, LIGHT);
 
     private static volatile @Nullable Config current;
 
@@ -63,7 +65,10 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
         return new Config(false, ids);
     }
 
-    /** Reads a config; a missing key takes its default. Throws IllegalArgumentException if it isn't valid. */
+    /**
+     * Reads a config; a missing key takes its default, and a key this version doesn't know (a typo,
+     * an old option) is logged once and ignored. Throws IllegalArgumentException if it isn't valid.
+     */
     static Config parse(String json) {
         JsonElement root;
         try {
@@ -75,6 +80,9 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
             throw new IllegalArgumentException("expected a JSON object at the top");
         }
         JsonObject object = root.getAsJsonObject();
+        for (String key : unknownKeys(object)) {
+            LOGGER.warn("Unknown key \"{}\" in {}, ignored", key, FILE);
+        }
         boolean sneak = bool(object, SNEAK, false);
         boolean noFuse = bool(object, NO_FUSE, true);
         boolean impact = bool(object, IMPACT, true);
@@ -94,6 +102,11 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
             }
         }
         return new Config(sneak, blocks, noFuse, impact, light);
+    }
+
+    /** The keys in the file this version doesn't know, in file order. */
+    static List<String> unknownKeys(JsonObject object) {
+        return object.keySet().stream().filter(key -> !KEYS.contains(key)).toList();
     }
 
     /** A true/false key; missing takes {@code fallback}, anything else isn't valid. */

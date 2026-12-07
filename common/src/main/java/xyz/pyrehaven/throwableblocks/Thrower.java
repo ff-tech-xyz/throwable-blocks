@@ -21,17 +21,23 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 /**
  * The one place a block leaves a player's hand: checks, spawns the vanilla falling block or
- * primed TNT, launches it, then plays the sound, starts the cooldown and uses up the item.
+ * primed TNT, launches it, then plays the sound, notes the throw time and uses up the item.
  */
 public final class Thrower {
     /** How far in front of the eyes the block appears; the closer spot is tried when a wall is in the way. */
     private static final double[] SPAWN_DISTANCES = {1.0, 0.6};
     /** Height of the falling block / TNT box, used to centre it on the aim line. */
     private static final double HALF_HEIGHT = 0.49;
-    /** Vanilla item cooldown after a throw (0.5 s). */
+    /** Time between two throws by the same player (0.5 s). Placing the block normally is never held up. */
     static final int COOLDOWN_TICKS = 10;
+    /** When each player last threw, in server ticks. Server thread only. */
+    private static final Map<UUID, Integer> LAST_THROW = new HashMap<>();
     /** Thrown TNT's fuse (4 s, vanilla's): the fallback with impact on, the only trigger with impact off. */
     static final int TNT_FUSE_TICKS = 80;
 
@@ -64,6 +70,11 @@ public final class Thrower {
 
     private Thrower() {}
 
+    /** The server is stopping: forget every throw time. */
+    static void forgetThrows() {
+        LAST_THROW.clear();
+    }
+
     /** Which way thrown TNT behaves for the two config switches. */
     static TntMode tntMode(boolean disableFuse, boolean explodeOnImpact) {
         if (explodeOnImpact) {
@@ -78,7 +89,8 @@ public final class Thrower {
      */
     public static InteractionResult tryThrow(ServerPlayer player, InteractionHand hand) {
         Config config = Config.current();
-        if (config == null || !mayThrow(config.sneakToThrow(), player.isShiftKeyDown())) {
+        // sneakToThrow off: any right-click in the air throws; on: only while sneaking.
+        if (config == null || config.sneakToThrow() && !player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
         ItemStack stack = player.getItemInHand(hand);
@@ -90,7 +102,10 @@ public final class Thrower {
         if (kind == null || !player.mayBuild() || carriesData(stack)) {
             return InteractionResult.PASS;
         }
-        if (player.getCooldowns().isOnCooldown(stack)) {
+        int now = player.level().getServer().getTickCount();
+        Integer last = LAST_THROW.get(player.getUUID());
+        if (last != null && now - last < COOLDOWN_TICKS) {
+            // Too soon after the last throw. Not the item cooldown, which would also stop placing it.
             return InteractionResult.FAIL;
         }
 
@@ -123,7 +138,8 @@ public final class Thrower {
         }
 
         playThrowSound(level, player, thrown);
-        player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
+        LAST_THROW.values().removeIf(time -> now - time >= COOLDOWN_TICKS);
+        LAST_THROW.put(player.getUUID(), now);
         stack.consume(1, player);
         return InteractionResult.SUCCESS_SERVER;
     }
@@ -137,11 +153,6 @@ public final class Thrower {
         BlockState state = block.defaultBlockState();
         // A two-block block (door, bed, tall flower) always flies as its base half.
         return Landing.baseHalf(held == null ? state : held.apply(state));
-    }
-
-    /** sneakToThrow off: any right-click throws. On: only while sneaking. */
-    static boolean mayThrow(boolean sneakToThrow, boolean sneaking) {
-        return !sneakToThrow || sneaking;
     }
 
     /** A shulker box, chest or similar with stuff saved in the item would lose it when it lands. */
@@ -163,18 +174,13 @@ public final class Thrower {
         }
         FallingBlockEntity falling = FallingBlockEntityInvoker.throwableBlocks$create(
                 level, eyes.x, eyes.y, eyes.z, flying);
-        if (hurtsEntities(kind)) {
+        if (kind.damagePerBlock() > 0) {
             // Turns on vanilla's own falling-block damage, the same switch AnvilBlock and
             // stalactites use, so the maths and damage type are exactly vanilla's (and anvils
             // still chip on landing: vanilla only does that for a falling block that hurts).
             falling.setHurtsEntities((float) kind.damagePerBlock(), kind.maxDamage());
         }
         return falling;
-    }
-
-    /** Whether a thrown falling block of this kind turns on vanilla's falling-block damage. */
-    static boolean hurtsEntities(Throwables.Kind kind) {
-        return kind.damagePerBlock() > 0;
     }
 
     /** Moves the new entity onto the aim line in front of the player; false if a wall leaves no room. */

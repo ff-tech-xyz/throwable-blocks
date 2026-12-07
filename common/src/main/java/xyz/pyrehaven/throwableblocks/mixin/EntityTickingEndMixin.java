@@ -20,7 +20,7 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
 abstract class EntityTickingEndMixin {
     @Inject(method = "onTickingEnd(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"))
     private void throwableBlocks$onTickingEnd(Entity entity, CallbackInfo info) {
-        ThrownState state = ((ThrownEntity) entity).throwableBlocks$thrown();
+        ThrownState state = entity instanceof ThrownEntity thrown ? thrown.throwableBlocks$thrown() : null;
         if (state != null) {
             ThrowLight.release(state);
             ThrowDisplay.release(state);

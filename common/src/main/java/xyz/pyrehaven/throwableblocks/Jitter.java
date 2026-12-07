@@ -30,14 +30,6 @@ final class Jitter {
         return new Flat(spread(rng, amount), spread(rng, amount));
     }
 
-    /**
-     * The kick for this tick's bounce: a fresh one after a real bounce, none when there was no
-     * bounce or it was cut to a full stop, so a resting block is never pushed again.
-     */
-    static Flat bounceKick(boolean bounced, RandomSource rng) {
-        return bounced ? kick(rng, JITTER) : Flat.ZERO;
-    }
-
     /** Turns (x, z) by a uniform random angle in [-maxAngle, +maxAngle], keeping its length exactly. */
     static Flat rotate(double x, double z, RandomSource rng, double maxAngle) {
         if (x == 0.0 && z == 0.0) {

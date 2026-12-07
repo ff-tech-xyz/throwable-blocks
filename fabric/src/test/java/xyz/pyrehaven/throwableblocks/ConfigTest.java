@@ -3,6 +3,7 @@ package xyz.pyrehaven.throwableblocks;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -193,6 +194,18 @@ final class ConfigTest {
         String fresh = Files.readString(file, StandardCharsets.UTF_8);
         assertTrue(fresh.contains("\"disableTntFuse\": true"), fresh);
         assertTrue(fresh.contains("\"tntExplodeOnImpact\": true"), fresh);
+    }
+
+    @Test
+    void unknownKeysAreListedOnceAndIgnored() {
+        assertEquals(List.of("sneakToThrw", "oldOption"), Config.unknownKeys(JsonParser.parseString(
+                "{\"sneakToThrw\": true, \"movingLight\": false, \"oldOption\": 3, \"throwableBlocks\": []}")
+                .getAsJsonObject()));
+        assertEquals(List.of(), Config.unknownKeys(JsonParser.parseString(Config.defaults().toJson()).getAsJsonObject()));
+        // The rest is still read; the typo doesn't count as sneakToThrow.
+        Config config = Config.parse("{\"sneakToThrw\": true, \"movingLight\": false}");
+        assertFalse(config.sneakToThrow());
+        assertFalse(config.movingLight());
     }
 
     // --- moving light ---

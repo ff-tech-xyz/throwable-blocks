@@ -11,13 +11,14 @@ final class FlightTest {
     private static final int START = Thrower.TNT_FUSE_TICKS;
 
     @Test
-    void theFuseIsVanillasFourSeconds() {
+    void theFuseIsVanillasFourSecondsAndTheFlightLimitFifteen() {
         assertEquals(80, START);
+        assertEquals(300, Landing.FLIGHT_LIMIT);
     }
 
     @Test
     void aHeldFuseStaysAtItsStartWhileItFlies() {
-        assertEquals(START, fuseAfter(Thrower.TntMode.HELD_FUSE_IMPACT, Settle.FLIGHT_LIMIT - 1));
+        assertEquals(START, fuseAfter(Thrower.TntMode.HELD_FUSE_IMPACT, Landing.FLIGHT_LIMIT - 1));
         for (int fuse = START; fuse > 0; fuse--) {
             assertEquals(START, Flight.heldFuse(Thrower.TntMode.HELD_FUSE_IMPACT, fuse));
         }
@@ -36,18 +37,6 @@ final class FlightTest {
             for (int fuse = START; fuse >= 0; fuse--) {
                 assertEquals(fuse, Flight.heldFuse(mode, fuse), mode.name());
             }
-        }
-    }
-
-    @Test
-    void heldTntThatTouchesNothingDropsAsAnItemAtTheFlightLimit() {
-        assertFalse(Flight.dropsAsItem(Thrower.TntMode.HELD_FUSE_IMPACT, 0));
-        assertFalse(Flight.dropsAsItem(Thrower.TntMode.HELD_FUSE_IMPACT, Settle.FLIGHT_LIMIT - 1));
-        assertTrue(Flight.dropsAsItem(Thrower.TntMode.HELD_FUSE_IMPACT, Settle.FLIGHT_LIMIT));
-        assertTrue(Flight.dropsAsItem(Thrower.TntMode.HELD_FUSE_IMPACT, Settle.FLIGHT_LIMIT + 20));
-        // With a fuse it has exploded long before; it never turns into an item.
-        for (Thrower.TntMode mode : new Thrower.TntMode[] {Thrower.TntMode.FUSE_AND_IMPACT, Thrower.TntMode.FUSE_ONLY}) {
-            assertFalse(Flight.dropsAsItem(mode, Settle.FLIGHT_LIMIT), mode.name());
         }
     }
 

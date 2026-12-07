@@ -16,9 +16,9 @@ import xyz.pyrehaven.throwableblocks.ThrowableBlocks;
 import java.util.function.BiConsumer;
 
 /** NeoForge start-up: hooks NeoForge's events up to Throwable Blocks, the same ones Fabric uses. */
-@Mod("throwable_blocks")
+@Mod(ThrowableBlocks.NEOFORGE_MOD_ID)
 public final class ThrowableBlocksNeoForge {
-    public ThrowableBlocksNeoForge(IEventBus modBus) {
+    public ThrowableBlocksNeoForge() {
         ThrowableBlocks.start(FMLPaths.CONFIGDIR.get(), new NeoForgeRegistrar(NeoForge.EVENT_BUS));
     }
 

@@ -25,18 +25,6 @@ final class ThrowerTest {
     }
 
     @Test
-    void withSneakToThrowOffEveryRightClickThrows() {
-        assertTrue(Thrower.mayThrow(false, false));
-        assertTrue(Thrower.mayThrow(false, true));
-    }
-
-    @Test
-    void withSneakToThrowOnOnlySneakingThrows() {
-        assertFalse(Thrower.mayThrow(true, false));
-        assertTrue(Thrower.mayThrow(true, true));
-    }
-
-    @Test
     void theTntSwitchesPickTheMode() {
         assertEquals(Thrower.TntMode.HELD_FUSE_IMPACT, Thrower.tntMode(true, true));
         assertEquals(Thrower.TntMode.FUSE_AND_IMPACT, Thrower.tntMode(false, true));
@@ -90,22 +78,5 @@ final class ThrowerTest {
         // The component is applied before the turn, which leaves it alone.
         BlockState turned = Orient.toFlight(held, new Vec3(1, 0, 0));
         assertEquals(held, turned);
-    }
-
-    @Test
-    void anvilsAndOtherHardBlocksTurnOnVanillaFallingBlockDamage() {
-        // Vanilla only chips a landing anvil when the falling block hurts entities, so this must stay on.
-        for (var block : java.util.List.of(Blocks.ANVIL, Blocks.CHIPPED_ANVIL, Blocks.DAMAGED_ANVIL)) {
-            Throwables.Kind kind = Throwables.Kind.of(block);
-            assertTrue(Thrower.hurtsEntities(kind), block.toString());
-            assertEquals(2.0, kind.damagePerBlock(), 1e-12);
-            assertEquals(40, kind.maxDamage());
-        }
-        assertTrue(Thrower.hurtsEntities(Throwables.Kind.of(Blocks.POINTED_DRIPSTONE)));
-        assertTrue(Thrower.hurtsEntities(Throwables.Kind.of(Blocks.STONE)));
-        for (var block : java.util.List.of(Blocks.SAND, Blocks.GRAVEL, Blocks.SLIME_BLOCK, Blocks.HONEY_BLOCK,
-                Blocks.TNT, Blocks.END_ROD)) {
-            assertFalse(Thrower.hurtsEntities(Throwables.Kind.of(block)), block.toString());
-        }
     }
 }

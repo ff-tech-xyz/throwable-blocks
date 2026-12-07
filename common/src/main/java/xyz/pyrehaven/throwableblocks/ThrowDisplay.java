@@ -21,7 +21,6 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import xyz.pyrehaven.throwableblocks.mixin.BlockDisplayInvoker;
 import xyz.pyrehaven.throwableblocks.mixin.DisplayInvoker;
-import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -46,7 +45,7 @@ public final class ThrowDisplay {
     /** Ticks the client takes to glide to each new position (the display's teleport_duration). */
     static final int TELEPORT_TICKS = 2;
     /** Displays that currently follow a thrown block, for the unload/stop sweeps. Server thread only. */
-    private static final Set<ThrownState> SHOWN = new LinkedHashSet<>();
+    static final Set<ThrownState> SHOWN = new LinkedHashSet<>();
 
     private ThrowDisplay() {}
 
@@ -65,8 +64,6 @@ public final class ThrowDisplay {
 
     /** Fastest a block may be turned: less than this many degrees from the last sent rotation is not worth a packet. */
     static final double MIN_TURN_DEGREES = 1.0;
-    /** Slower than this (blocks per tick) a block has no heading: it keeps its last rotation. */
-    static final double MIN_SPEED = 0.01;
     /** Ticks the client takes to turn to each new rotation (the display's interpolation_duration). */
     static final int TURN_TICKS = 2;
 
@@ -78,7 +75,7 @@ public final class ThrowDisplay {
     /** The rotation that turns the base pointing direction onto the velocity; {@code last} when it is nearly still. */
     static Quaternionf rotationFor(Vector3fc pointing, Vec3 velocity, Quaternionf last) {
         double length = velocity.length();
-        if (length < MIN_SPEED) {
+        if (length < Orient.STILL_SPEED) {
             return last;
         }
         Vector3f to = new Vector3f((float) (velocity.x / length), (float) (velocity.y / length), (float) (velocity.z / length));
@@ -97,21 +94,6 @@ public final class ThrowDisplay {
     static Vector3f translationFor(Quaternionf rotation) {
         Vector3f centre = new Vector3f(0.5F, 0.5F, 0.5F).rotate(rotation);
         return new Vector3f(0.0F, 0.5F, 0.0F).sub(centre);
-    }
-
-    /**
-     * The real block lands as whatever state it has, so it is kept turned to the nearest facing or axis of
-     * the way it is moving, every tick. Nobody sees it (clients draw the display), and it stays as it was
-     * while the block is nearly still, so it lands the way it was last going.
-     */
-    static void landFacing(Entity entity, Vec3 velocity) {
-        if (entity instanceof FallingBlockEntity falling && velocity.length() >= MIN_SPEED) {
-            BlockState now = falling.getBlockState();
-            BlockState turned = Orient.toFlight(now, velocity);
-            if (turned != now) {
-                ((FallingBlockEntityInvoker) falling).throwableBlocks$setBlockState(turned);
-            }
-        }
     }
 
     /** Whether the new rotation differs enough from the last sent one to send it. */
@@ -133,16 +115,6 @@ public final class ThrowDisplay {
     /** Whether a display draws this thrown block. */
     public static boolean shown(ThrownState state) {
         return state.display() != null;
-    }
-
-    /** The block id sent in a falling block's spawn packet: air when a display draws it instead. */
-    public static int packetStateId(boolean hasDisplay, int realId, int airId) {
-        return hasDisplay ? airId : realId;
-    }
-
-    /** A display whose falling block is gone, or no longer points back at it, removes itself. */
-    static boolean orphaned(boolean ownerGone, boolean ownerShowsThis) {
-        return ownerGone || !ownerShowsThis;
     }
 
     /**
@@ -211,20 +183,21 @@ public final class ThrowDisplay {
         if (pointing == null) {
             return;
         }
-        Vec3 velocity = entity.getDeltaMovement();
-        landFacing(entity, velocity);
-        Quaternionf rotation = rotationFor(pointing, velocity, state.sentRotation());
+        Quaternionf rotation = rotationFor(pointing, entity.getDeltaMovement(), state.sentRotation());
         if (turned(state.sentRotation(), rotation)) {
             ((DisplayInvoker) display).throwableBlocks$setTransformation(pose(rotation));
             state.setPointing(pointing, rotation);
         }
     }
 
-    /** Called at the start of a display's tick: one left behind by its falling block removes itself. */
+    /**
+     * Called at the start of a display's tick: one whose falling block is gone, or no longer points
+     * back at it, removes itself.
+     */
     public static void checkOwner(Entity display, Entity owner) {
-        ThrownState state = ((ThrownEntity) owner).throwableBlocks$thrown();
+        ThrownState state = owner instanceof ThrownEntity thrown ? thrown.throwableBlocks$thrown() : null;
         boolean showsThis = state != null && state.display() instanceof EntityShown e && e.display() == display;
-        if (orphaned(owner.isRemoved(), showsThis)) {
+        if (owner.isRemoved() || !showsThis) {
             display.discard();
         }
     }
@@ -261,17 +234,6 @@ public final class ThrowDisplay {
             release(state);
         }
         SHOWN.clear();
-    }
-
-    /** Tracks a display for the sweeps (tests use this with fake displays). */
-    static void track(ThrownState state, Shown shown) {
-        state.setDisplay(shown);
-        SHOWN.add(state);
-    }
-
-    /** How many displays are being tracked. */
-    static int live() {
-        return SHOWN.size();
     }
 
     /** The real display entity. */

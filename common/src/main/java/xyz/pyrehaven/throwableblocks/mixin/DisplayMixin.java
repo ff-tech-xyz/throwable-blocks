@@ -9,12 +9,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.pyrehaven.throwableblocks.DisplayEntity;
 import xyz.pyrehaven.throwableblocks.ThrowDisplay;
 
-/** A ThrowDisplay display checks every tick that its falling block still exists; if not, it removes itself. */
+/** A ThrowDisplay block display checks every tick that its falling block still exists; if not, it removes itself. */
 @Mixin(Display.class)
 abstract class DisplayMixin {
     @Inject(method = "tick", at = @At("HEAD"))
     private void throwableBlocks$checkOwner(CallbackInfo info) {
-        Entity owner = ((DisplayEntity) this).throwableBlocks$displayOwner();
+        Entity owner = (Object) this instanceof DisplayEntity shown ? shown.throwableBlocks$displayOwner() : null;
         if (owner != null) {
             ThrowDisplay.checkOwner((Entity) (Object) this, owner);
         }

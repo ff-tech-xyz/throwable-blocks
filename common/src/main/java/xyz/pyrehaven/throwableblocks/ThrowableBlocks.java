@@ -17,6 +17,11 @@ import java.util.function.BiConsumer;
  * when the server has started; no commands.
  */
 public final class ThrowableBlocks {
+    /** The mod id (Fabric's, and the logger's name). */
+    public static final String MOD_ID = "throwable-blocks";
+    /** The NeoForge mod id: NeoForge ids can't contain "-". */
+    public static final String NEOFORGE_MOD_ID = "throwable_blocks";
+
     private ThrowableBlocks() {}
 
     /** What each loader has to hook up. */
@@ -46,6 +51,7 @@ public final class ThrowableBlocks {
         registrar.registerServerStopping(() -> {
             ThrowLight.releaseAll();
             ThrowDisplay.releaseAll();
+            Thrower.forgetThrows();
         });
     }
 

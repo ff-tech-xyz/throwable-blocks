@@ -1,10 +1,12 @@
 package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
 /**
  * Turns a thrown block to its flight, once, before it is spawned (so the spawn packet, the display
@@ -24,6 +26,8 @@ public final class Orient {
     private static final String AXIS = "axis";
     /** Below this a flight has no direction to turn to; also how close two scores count as a tie. */
     private static final double EPSILON = 1.0E-9;
+    /** Slower than this (blocks per tick) a block has no heading: it keeps the way it was turned. */
+    static final double STILL_SPEED = 0.01;
 
     private Orient() {}
 
@@ -45,6 +49,23 @@ public final class Orient {
             }
         }
         return turned;
+    }
+
+    /**
+     * Called every tick of a thrown falling block right after it moved: the block it lands as is
+     * kept turned to the way it is moving, so it lands the way it was last going. Left as it is
+     * while it is nearly still or settle-sliding to a spot (that slide never turns it).
+     */
+    public static void keepTurned(FallingBlockEntity block, ThrownState state) {
+        Vec3 velocity = block.getDeltaMovement();
+        if (state.settling() || velocity.length() < STILL_SPEED) {
+            return;
+        }
+        BlockState now = block.getBlockState();
+        BlockState turned = toFlight(now, velocity);
+        if (turned != now) {
+            ((FallingBlockEntityInvoker) block).throwableBlocks$setBlockState(turned);
+        }
     }
 
     /** The state with every direction pointing up and every axis vertical, where the block allows it: the pose a display is rotated from. */

@@ -31,7 +31,7 @@ import java.util.UUID;
  * lights exist at once, {@link #MAX_LIGHTS_PER_PLAYER} per thrower; past that blocks fly unlit.
  */
 public final class ThrowLight {
-    private static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
+    private static final Logger LOGGER = LoggerFactory.getLogger(ThrowableBlocks.MOD_ID);
     /** Tell watching players, no neighbour or shape updates, no drops. The light engine still relights. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     static final int MAX_LIGHTS_GLOBAL = 32;
@@ -196,15 +196,13 @@ public final class ThrowLight {
         }
     }
 
-    /** Only air (any kind) or a water source may hold a light. Never lava, flowing water or anything else. */
-    static boolean placeable(BlockState state) {
-        return state.isAir() || waterSource(state);
-    }
-
-    /** The light block to put in a cell holding {@code there}, or null if that cell may not hold one. */
+    /**
+     * The light block to put in a cell holding {@code there}, or null if that cell may not hold one:
+     * only air (any kind) or a water source may, never lava, flowing water or anything else.
+     */
     @Nullable
     static BlockState lightFor(BlockState there, int lightLevel) {
-        if (!placeable(there)) {
+        if (!there.isAir() && !waterSource(there)) {
             return null;
         }
         return Blocks.LIGHT.defaultBlockState()
@@ -220,8 +218,9 @@ public final class ThrowLight {
     static final class Caps {
         private final int maxTotal;
         private final int maxPerOwner;
-        private final Map<UUID, Integer> perOwner = new HashMap<>();
-        private int total;
+        /** Lights in use per thrower and in total. */
+        final Map<UUID, Integer> perOwner = new HashMap<>();
+        int total;
 
         Caps(int maxTotal, int maxPerOwner) {
             this.maxTotal = maxTotal;
@@ -248,14 +247,6 @@ public final class ThrowLight {
             } else {
                 perOwner.put(owner, count - 1);
             }
-        }
-
-        int total() {
-            return total;
-        }
-
-        int of(UUID owner) {
-            return perOwner.getOrDefault(owner, 0);
         }
 
         void clear() {
