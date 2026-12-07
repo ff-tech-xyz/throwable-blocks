@@ -3,8 +3,20 @@ package xyz.pyrehaven.throwableblocks;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.KelpBlock;
+import net.minecraft.world.level.block.KelpPlantBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
+import net.minecraft.world.level.block.PitcherCropBlock;
+import net.minecraft.world.level.block.SeagrassBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.TallSeagrassBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.event.Level;
 
@@ -172,9 +184,36 @@ public final class Throwables {
                 continue;
             }
             Block block = BuiltInRegistries.BLOCK.getValue(key);
+            String caveat = caveat(block);
+            if (caveat != null && !built.containsKey(block)) {
+                Config.LOGGER.warn("\"{}\" in {} may not work properly when thrown: {}", id, Config.FILE, caveat);
+            }
             built.put(block, Kind.of(block));
         }
         return built;
+    }
+
+    /**
+     * Why a block may not work properly when thrown, or null if it should. Such blocks stay
+     * throwable (the config is the server owner's call), they only get a warning at load.
+     */
+    @Nullable
+    static String caveat(Block block) {
+        if (block instanceof CropBlock || block instanceof StemBlock || block instanceof AttachedStemBlock
+                || block instanceof PitcherCropBlock || block instanceof NetherWartBlock || block instanceof CocoaBlock
+                || block instanceof SugarCaneBlock) {
+            return "it only stays on its own special ground (farmland, soul sand, a jungle log, water next to it),"
+                    + " anywhere else it drops as an item";
+        }
+        if (block instanceof SeagrassBlock || block instanceof TallSeagrassBlock || block instanceof KelpBlock
+                || block instanceof KelpPlantBlock) {
+            return "it needs to be placed in water, which a thrown block isn't";
+        }
+        BlockState state = block.defaultBlockState();
+        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || state.hasProperty(BlockStateProperties.BED_PART)) {
+            return "it is two blocks tall or long and lands as only one of them";
+        }
+        return null;
     }
 
     /** Whether an unknown id is worth a warning: not one of our defaults, which older versions may lack (sulfur spike before 26.2). */

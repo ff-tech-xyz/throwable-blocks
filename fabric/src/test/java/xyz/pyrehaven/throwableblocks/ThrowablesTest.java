@@ -358,6 +358,24 @@ final class ThrowablesTest {
         assertTrue(Throwables.sticky(Blocks.HONEY_BLOCK));
     }
 
+    @Test
+    void cropsWaterPlantsAndTwoBlockBlocksGetAWarningButStayThrowable() {
+        for (Block block : List.of(Blocks.WHEAT, Blocks.CARROTS, Blocks.MELON_STEM, Blocks.ATTACHED_PUMPKIN_STEM,
+                Blocks.NETHER_WART, Blocks.COCOA, Blocks.SUGAR_CANE, Blocks.PITCHER_CROP, Blocks.TORCHFLOWER_CROP,
+                Blocks.SEAGRASS, Blocks.TALL_SEAGRASS, Blocks.KELP, Blocks.KELP_PLANT)) {
+            assertNotNull(Throwables.caveat(block), block.toString());
+        }
+        // Lij's ruling: a warning, never a refusal.
+        use(with("minecraft:wheat"));
+        assertNotNull(Throwables.throwable(Blocks.WHEAT));
+        for (String name : EXPECTED) {
+            assertNull(Throwables.caveat(block(name)), "no default warns: " + name);
+        }
+        for (Block block : List.of(Blocks.STONE, Blocks.POPPY, Blocks.SHORT_GRASS, Blocks.CANDLE, Blocks.OAK_LOG)) {
+            assertNull(Throwables.caveat(block), block.toString());
+        }
+    }
+
     private static void use(Config config) {
         Config.use(config);
     }
