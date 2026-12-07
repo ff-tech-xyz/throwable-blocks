@@ -414,15 +414,10 @@ final class SettleTest {
     void stickyPlacementIgnoresWhetherItWouldKeepFalling() {
         // Hanging on a wall or under a ceiling: nothing under it, still fine for a sticky placement...
         assertTrue(Settle.stickyPlaceable(true, true));
-        // ...where a normal landing there would keep falling.
-        assertFalse(Settle.placeable(true, true, true));
-        assertTrue(Settle.placeable(true, false, true));
         // Both still need a free cell and a block that survives there.
         assertFalse(Settle.stickyPlaceable(false, true), "cell taken (or a moving piston)");
         assertFalse(Settle.stickyPlaceable(true, false), "can't survive there");
         assertFalse(Settle.stickyPlaceable(false, false));
-        assertFalse(Settle.placeable(false, false, true));
-        assertFalse(Settle.placeable(true, false, false));
     }
 
     @Test

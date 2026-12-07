@@ -251,15 +251,28 @@ public final class Settle {
         // If it moves on instead, the end-of-tick follow puts the light back.
         ThrowLight.release(state);
         BlockPos here = block.blockPosition();
-        if (placeNow(slippery, canPlace(level, block.getBlockState(), here), motion.y, sideways)) {
+        boolean twoBlock = Landing.twoBlock(block.getBlockState());
+        if (placeNow(slippery, Landing.canPlace(level, block.getBlockState(), here), motion.y, sideways)) {
             state.clearSettle();
+            if (twoBlock) {
+                // Placed whole here, never by vanilla (which would place only its base half).
+                if (Landing.place(level, block, state, here) == Landing.Placed.NO_ROOM) {
+                    Landing.dropAsItem(level, block);
+                }
+                return false;
+            }
             return true;
         }
         if (settleToward(level, block, state, here, kindOf(block).weight())) {
             return false;
         }
-        // No spot nearby: hand it to vanilla, which places it or drops it as an item.
         state.clearSettle();
+        if (twoBlock) {
+            // No spot for both halves nearby.
+            Landing.dropAsItem(level, block);
+            return false;
+        }
+        // No spot nearby: hand it to vanilla, which places it or drops it as an item.
         return true;
     }
 
@@ -453,17 +466,6 @@ public final class Settle {
         return heavy ? 0.0 : Math.max(surface, own);
     }
 
-    /** The same checks vanilla makes before placing a landed falling block. */
-    static boolean canPlace(ServerLevel level, BlockState state, BlockPos pos) {
-        boolean wouldKeepFalling = FallingBlock.isFree(level.getBlockState(pos.below()));
-        return placeable(Landing.canReplace(level, pos), wouldKeepFalling, state.canSurvive(level, pos));
-    }
-
-    /** A landing spot: free to take, something under it, and the block survives there. */
-    static boolean placeable(boolean replaceable, boolean wouldKeepFalling, boolean survives) {
-        return replaceable && !wouldKeepFalling && survives;
-    }
-
     /**
      * A sticky spot: free to take and the block survives there. Nothing needs to be under it, since
      * a stuck block may hang on a wall or under a ceiling.
@@ -537,7 +539,7 @@ public final class Settle {
         Vec3 from = block.position();
         int stuck = progressTicks(state.stuckTicks(), state.settleMoved(from.x, from.z));
         BlockPos target = state.settleTarget();
-        boolean keep = target != null && keepTarget(true, canPlace(level, block.getBlockState(), target),
+        boolean keep = target != null && keepTarget(true, Landing.canPlace(level, block.getBlockState(), target),
                 inReach(target.getX() - here.getX(), target.getY() - here.getY(), target.getZ() - here.getZ(), climbs),
                 stuck, heavy);
         if (!keep) {
@@ -584,7 +586,7 @@ public final class Settle {
                     }
                     BlockPos candidate = here.offset(dx, dy, dz);
                     double distance = dx * dx + dz * dz + Math.abs(dy) * 0.5;
-                    if (distance > bestDistance || !canPlace(level, state, candidate)) {
+                    if (distance > bestDistance || !Landing.canPlace(level, state, candidate)) {
                         continue;
                     }
                     if (distance < bestDistance) {

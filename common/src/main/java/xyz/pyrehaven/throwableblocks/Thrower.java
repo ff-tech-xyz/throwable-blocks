@@ -131,10 +131,12 @@ public final class Thrower {
     /**
      * The block as it is held: its default state with the item's {@code block_state} component on
      * top (a lit candle with 3 candles, a lit redstone lamp), so it flies, glows and lands that way.
+     * A two-block block is held as its base half (lower half, bed foot).
      */
     static BlockState heldState(Block block, @Nullable BlockItemStateProperties held) {
         BlockState state = block.defaultBlockState();
-        return held == null ? state : held.apply(state);
+        // A two-block block (door, bed, tall flower) always flies as its base half.
+        return Landing.baseHalf(held == null ? state : held.apply(state));
     }
 
     /** sneakToThrow off: any right-click throws. On: only while sneaking. */

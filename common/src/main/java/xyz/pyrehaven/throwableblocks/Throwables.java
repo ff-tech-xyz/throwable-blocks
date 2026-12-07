@@ -210,7 +210,8 @@ public final class Throwables {
             return "it needs to be placed in water, which a thrown block isn't";
         }
         BlockState state = block.defaultBlockState();
-        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || state.hasProperty(BlockStateProperties.BED_PART)) {
+        if ((state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || state.hasProperty(BlockStateProperties.BED_PART))
+                && !Landing.twoBlock(state)) {
             return "it is two blocks tall or long and lands as only one of them";
         }
         return null;
