@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "throwable-blocks-gametest",
+  "version": "1.0.0",
+  "name": "Throwable Blocks game tests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["xyz.pyrehaven.throwableblocks.ThrowableBlocksGameTest"]
+  },
+  "depends": {
+    "throwable-blocks": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

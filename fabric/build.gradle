@@ -11,6 +11,25 @@ loom {
     }
 }
 
+// In-world tests: ./gradlew :fabric:runGameTest boots a game-test server with src/gametest and runs every @GameTest.
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "throwable-blocks-gametest"
+        enableGameTests = true
+        enableClientGameTests = false
+        eula = true
+    }
+}
+
+loom {
+    runs {
+        gameTest {
+            vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.file('gametest-report.xml').get().asFile}"
+        }
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
