@@ -7,11 +7,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * What a thrown block remembers while it flies: who threw it, whether it has already hit someone,
- * how much light it gives off (0 = none), where its light block is, the display drawing it (blocks with a per-column offset), whether it just tapped a wall,
- * for primed TNT how its fuse and impact work, and, once it has stopped somewhere it can't be placed,
- * the spot it is sliding to (see {@link Settle}). Only kept in memory: a thrown block saved mid-flight (chunk unloads, server stops)
- * carries on as a normal falling block.
+ * What a thrown block remembers while it flies: who threw it (whose permission it lands with),
+ * whether it has already hit someone, how much light it gives off (0 = none) and where its light
+ * block is, the display drawing it and how that display is turned, whether it just tapped a wall,
+ * for primed TNT how its fuse and impact work, and, once it has stopped somewhere it can't be
+ * placed, the spot it is sliding to ({@link SettleSlide}). Only kept in memory: a thrown block
+ * saved mid-flight (chunk unloads, server stops) carries on as a normal falling block.
  */
 public final class ThrownState {
     private final UUID owner;
@@ -32,7 +33,7 @@ public final class ThrownState {
     private double settleZ = Double.NaN;
     /** Ticks in a row the settle slide has barely moved it. */
     private int stuckTicks;
-    /** The block_display drawing it instead of the falling block (blocks with a per-column model offset only). */
+    /** The block_display drawing it instead of the falling block (column-offset and pointable blocks), or null. */
     @Nullable
     private ThrowDisplay.Shown display;
     /** For a pointable block: the way its displayed (base) pose points, and the rotation last sent to the display. */

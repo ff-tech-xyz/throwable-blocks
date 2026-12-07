@@ -27,17 +27,18 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Draws a thrown block whose model is offset per block column (flowers, modded blocks with an
- * offset) with a vanilla {@code block_display} instead of the falling block. A vanilla client draws
- * a falling block with the random model offset of the block column it is in, so such a block jumps
- * sideways every column it crosses; a block display has no such offset and glides between
- * positions. It shows the thrown block exactly as it flies (turned to its flight, see
- * {@link Orient}), only never waterlogged. The real falling block still does all the flying, damage
- * and landing; its spawn packet just tells clients it is air, so they draw nothing for it (see
- * {@code FallingBlockEntityMixin}). The display follows it every tick and is removed whenever it
- * goes: landing, kill, timeout, stops ticking, chunk unload, server stop. It is never saved, so a
- * restart can't leave one behind. Blocks without such an offset (sand, logs, anvils...) and TNT are
- * untouched: the falling block itself is drawn.
+ * Draws some thrown blocks with a vanilla {@code block_display} instead of the falling block
+ * ({@link #wanted}): a block whose model is offset per block column (flowers, spikes, modded
+ * offset blocks), which a vanilla client would draw jumping sideways every column it crosses, and
+ * a pointable block (a direction or axis property: end rods, logs, pistons, doors, beds...),
+ * which is shown in its base pose ({@link Orient#base}) and turned onto its velocity every tick
+ * ({@link #rotationFor}, sent once it has turned over {@link #MIN_TURN_DEGREES}). The display is
+ * never waterlogged and glides between positions. The real falling block still does all the
+ * flying, damage and landing; its spawn packet tells clients it is air, so they draw nothing for
+ * it (see {@code FallingBlockEntityMixin}). The display follows it every tick and is removed
+ * whenever it goes: landing, kill, timeout, stops ticking, chunk unload, server stop. It is never
+ * saved, so a restart can't leave one behind. Any other block (sand, glowstone, slime) and TNT are
+ * drawn as the falling block itself.
  */
 public final class ThrowDisplay {
     /** Scoreboard tag on every display, so they are easy to find (and clean up by hand) in game. */
@@ -118,8 +119,9 @@ public final class ThrowDisplay {
     }
 
     /**
-     * Gives a thrown block with a per-column offset its display. Call before the falling block is
-     * added to the level, so its spawn packet is already the hidden one. Does nothing for any other block.
+     * Gives a thrown block its display if it wants one ({@link #wanted}: column-offset or pointable).
+     * Call before the falling block is added to the level, so its spawn packet is already the hidden
+     * one. Does nothing for any other block.
      */
     public static void attach(ServerLevel level, Entity falling, BlockState flying, ThrownState state) {
         if (state.display() != null || !wanted(flying)) {

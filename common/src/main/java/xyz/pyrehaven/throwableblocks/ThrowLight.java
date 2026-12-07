@@ -27,8 +27,10 @@ import java.util.UUID;
  * before the new one is placed, so a thrown block never has more than one light and never leaves a
  * trail. Lights only go into air or a water source, and removing one only touches a cell that is
  * still a light block. Lights are also removed when the block lands, when the entity is removed for
- * any reason, when its chunk unloads and when the server stops. At most {@link #MAX_LIGHTS_GLOBAL}
- * lights exist at once, {@link #MAX_LIGHTS_PER_PLAYER} per thrower; past that blocks fly unlit.
+ * any reason, when it stops ticking, when its chunk unloads, when the server stops, and before
+ * every save of the chunk they are in ({@code ChunkMapMixin}), so none is ever on disk. At most
+ * {@link #MAX_LIGHTS_GLOBAL} lights exist at once, {@link #MAX_LIGHTS_PER_PLAYER} per thrower;
+ * past that blocks fly unlit. With the config's movingLight off there are none at all.
  */
 public final class ThrowLight {
     private static final Logger LOGGER = LoggerFactory.getLogger(ThrowableBlocks.MOD_ID);

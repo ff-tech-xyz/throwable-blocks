@@ -9,9 +9,10 @@ import org.jetbrains.annotations.Nullable;
 import xyz.pyrehaven.throwableblocks.mixin.FallingBlockEntityInvoker;
 
 /**
- * Turns a thrown block to its flight, once, before it is spawned (so the spawn packet, the display
- * and the block it lands as all have it). Works from the block's own properties, so modded blocks
- * turn too, and only ever sets a value the property allows:
+ * Turns a thrown block to its flight: before it is spawned (so the spawn packet, the display and
+ * the block it lands as all have it), then every tick to its velocity ({@link #keepTurned}), so it
+ * lands the way it was last moving. Works from the block's own properties, so modded blocks turn
+ * too, and only ever sets a value the property allows:
  * <ul>
  *   <li>{@code axis} (logs, pillars, chains, rods; nether portal's horizontal-only axis): the axis the
  *   flight mostly moves along, or the next best one the block allows.</li>

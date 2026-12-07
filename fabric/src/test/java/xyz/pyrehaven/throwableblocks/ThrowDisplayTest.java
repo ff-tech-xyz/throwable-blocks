@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The display rules (blocks with a per-column offset): what it shows, hiding the real block, and that cleanup leaves nothing. */
+/** The display rules (column-offset and pointable blocks): what it shows, how it turns, and that cleanup leaves nothing. */
 final class ThrowDisplayTest {
     private static final UUID OWNER = UUID.randomUUID();
     private static final Object OVERWORLD = new Object();

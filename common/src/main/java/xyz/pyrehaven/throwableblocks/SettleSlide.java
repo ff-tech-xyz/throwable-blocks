@@ -131,7 +131,7 @@ final class SettleSlide {
     }
 
     /**
-     * Share of the old hop speed a block of this weight hops with: 1 for the lightest (sand), down
+     * Share of the base hop speed a block of this weight hops with: 1 for the lightest (sand), down
      * evenly to 0 at {@link Throwables.Weight#HEAVY}, which never hops anyway.
      */
     static double hopScale(Throwables.Weight weight) {
