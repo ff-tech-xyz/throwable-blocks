@@ -12,6 +12,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -100,7 +101,7 @@ public final class Thrower {
         Vec3 aim = player.getLookAngle().scale(kind.weight().speed());
         Vec3 carried = player.getKnownMovement();
         Vec3 launch = aim.add(carried.x, player.onGround() ? 0 : carried.y, carried.z);
-        BlockState flying = Orient.toFlight(block.defaultBlockState(), launch);
+        BlockState flying = Orient.toFlight(heldState(block, stack.get(DataComponents.BLOCK_STATE)), launch);
         Entity thrown = create(level, player, flying, kind, tntMode);
         if (!placeInFront(level, player, thrown)) {
             return InteractionResult.PASS;
@@ -115,13 +116,25 @@ public final class Thrower {
             ThrowDisplay.attach(level, falling, falling.getBlockState(), state);
         }
         if (!level.addFreshEntity(thrown)) {
+            // Nothing was thrown: no sound, no cooldown, the item stays in the hand.
             ThrowDisplay.release(state);
+            ThrowLight.release(state);
+            return InteractionResult.PASS;
         }
 
         playThrowSound(level, player, thrown);
         player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
         stack.consume(1, player);
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /**
+     * The block as it is held: its default state with the item's {@code block_state} component on
+     * top (a lit candle with 3 candles, a lit redstone lamp), so it flies, glows and lands that way.
+     */
+    static BlockState heldState(Block block, @Nullable BlockItemStateProperties held) {
+        BlockState state = block.defaultBlockState();
+        return held == null ? state : held.apply(state);
     }
 
     /** sneakToThrow off: any right-click throws. On: only while sneaking. */

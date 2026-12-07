@@ -2,7 +2,10 @@ package xyz.pyrehaven.throwableblocks;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import org.junit.jupiter.api.BeforeAll;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ThrowerTest {
@@ -68,6 +72,24 @@ final class ThrowerTest {
 
     private static <T extends Comparable<T>> String nameOf(BlockState state, Property<T> property) {
         return property.getName(state.getValue(property));
+    }
+
+    @Test
+    void theHeldItemsBlockStateIsKept() {
+        BlockItemStateProperties candles = BlockItemStateProperties.EMPTY
+                .with(BlockStateProperties.CANDLES, 3).with(BlockStateProperties.LIT, true);
+        BlockState held = Thrower.heldState(Blocks.CANDLE, candles);
+        assertEquals(3, held.getValue(BlockStateProperties.CANDLES));
+        assertTrue(held.getValue(BlockStateProperties.LIT));
+        assertEquals(9, Throwables.lightLevel(held), "3 lit candles glow 9");
+        BlockItemStateProperties lamp = BlockItemStateProperties.EMPTY.with(BlockStateProperties.LIT, true);
+        assertEquals(15, Throwables.lightLevel(Thrower.heldState(Blocks.REDSTONE_LAMP, lamp)));
+        // No component: the default state, the very same instance.
+        assertSame(Blocks.CANDLE.defaultBlockState(), Thrower.heldState(Blocks.CANDLE, null));
+        assertEquals(Blocks.CANDLE.defaultBlockState(), Thrower.heldState(Blocks.CANDLE, BlockItemStateProperties.EMPTY));
+        // The component is applied before the turn, which leaves it alone.
+        BlockState turned = Orient.toFlight(held, new Vec3(1, 0, 0));
+        assertEquals(held, turned);
     }
 
     @Test
