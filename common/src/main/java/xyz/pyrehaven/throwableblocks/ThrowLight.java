@@ -60,9 +60,11 @@ public final class ThrowLight {
         boolean usable(BlockPos pos);
     }
 
-    /** Called at the end of every tick of a thrown falling block. */
+    /** Called at the end of every tick of a thrown falling block. Does nothing with the config's movingLight off. */
     public static void follow(Entity entity, ThrownState state) {
-        if (state.lightLevel() <= 0 || !(entity.level() instanceof ServerLevel level)) {
+        Config config = Config.current();
+        if (config == null || !config.movingLight() || state.lightLevel() <= 0
+                || !(entity.level() instanceof ServerLevel level)) {
             return;
         }
         if (entity.isRemoved()) {
@@ -149,17 +151,24 @@ public final class ThrowLight {
     }
 
     /**
-     * A chunk is unloading: remove every light still in it, writing straight into the chunk (it is
-     * already out of the level's loaded-chunk lookup), so it is never saved with one of our lights.
-     * Normally the light is already gone, removed when the block stopped ticking.
+     * A chunk is about to be saved or is unloading: remove every light of ours in it, so a chunk is
+     * never written to disk with one (a block still flying puts its light back on its next tick).
+     * Through the level while the chunk is still in its loaded-chunk lookup (so watching players
+     * see it go), else straight into the chunk. On unload the light is normally already gone,
+     * removed when the block stopped ticking.
      */
     public static void releaseChunk(ServerLevel level, ChunkAccess chunk) {
+        if (LIT.isEmpty()) {
+            return;
+        }
         ChunkPos chunkPos = chunk.getPos();
+        Cells cells = level.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z()) == chunk
+                ? cells(level) : chunkCells(level, chunk);
         for (ThrownState state : new ArrayList<>(LIT)) {
             LightHandle handle = state.light();
             if (handle != null && handle.level() == level
                     && new ChunkPos(handle.pos().getX() >> 4, handle.pos().getZ() >> 4).equals(chunkPos)) {
-                release(state, chunkCells(level, chunk), CAPS);
+                release(state, cells, CAPS);
             }
         }
     }

@@ -162,7 +162,7 @@ final class ConfigTest {
             for (boolean impact : new boolean[] {true, false}) {
                 Config config = Config.parse("{\"disableTntFuse\": " + noFuse + ", \"tntExplodeOnImpact\": " + impact
                         + ", \"sneakToThrow\": true, \"throwableBlocks\": [\"minecraft:tnt\"]}");
-                assertEquals(new Config(true, List.of("minecraft:tnt"), noFuse, impact), config);
+                assertEquals(new Config(true, List.of("minecraft:tnt"), noFuse, impact, true), config);
                 assertEquals(config, Config.parse(config.toJson()), "round trip " + noFuse + "/" + impact);
             }
         }
@@ -185,7 +185,7 @@ final class ConfigTest {
 
     @Test
     void toJsonAndAFreshFileHoldBothTntKeys(@TempDir Path dir) throws IOException {
-        String json = new Config(false, List.of(), false, true).toJson();
+        String json = new Config(false, List.of(), false, true, true).toJson();
         assertTrue(json.contains("\"disableTntFuse\": false"), json);
         assertTrue(json.contains("\"tntExplodeOnImpact\": true"), json);
         Path file = dir.resolve(Config.FILE);
@@ -193,6 +193,32 @@ final class ConfigTest {
         String fresh = Files.readString(file, StandardCharsets.UTF_8);
         assertTrue(fresh.contains("\"disableTntFuse\": true"), fresh);
         assertTrue(fresh.contains("\"tntExplodeOnImpact\": true"), fresh);
+    }
+
+    // --- moving light ---
+
+    @Test
+    void movingLightDefaultsToOnAndIsRead() {
+        assertTrue(Config.defaults().movingLight());
+        assertTrue(Config.parse("{}").movingLight(), "missing key takes the default");
+        assertFalse(Config.parse("{\"movingLight\": false}").movingLight());
+        assertTrue(Config.parse("{\"movingLight\": true}").movingLight());
+        Config off = new Config(false, List.of("minecraft:end_rod"), true, true, false);
+        String json = off.toJson();
+        assertTrue(json.contains("\"movingLight\": false"), json);
+        assertEquals(off, Config.parse(json), "round trip");
+        assertTrue(Config.defaults().toJson().contains("\"movingLight\": true"));
+    }
+
+    @Test
+    void aWrongMovingLightTypeFallsBackToTheDefaults(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(Config.FILE);
+        for (String json : List.of("{\"movingLight\": \"off\"}", "{\"movingLight\": 0}", "{\"movingLight\": null}")) {
+            assertThrows(IllegalArgumentException.class, () -> Config.parse(json), json);
+            Files.writeString(file, json);
+            assertTrue(Config.load(file).movingLight(), json);
+            assertEquals(json, Files.readString(file), "left alone");
+        }
     }
 
     @Test

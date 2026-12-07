@@ -19,18 +19,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * {@code config/throwable-blocks.json}: whether throwing needs sneaking, how thrown TNT behaves, and
- * which blocks can be thrown. Read once when the server has started (every mod's blocks are registered by then). A
+ * {@code config/throwable-blocks.json}: whether throwing needs sneaking, how thrown TNT behaves,
+ * whether glowing blocks light up the air they fly through, and which blocks can be thrown. Read once when the server has started (every mod's blocks are registered by then). A
  * missing file is written with the defaults; a broken one is left alone and the defaults are used.
  */
 public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean disableTntFuse,
-                     boolean tntExplodeOnImpact) {
+                     boolean tntExplodeOnImpact, boolean movingLight) {
     public static final String FILE = "throwable-blocks.json";
     static final Logger LOGGER = LoggerFactory.getLogger("throwable-blocks");
     private static final String SNEAK = "sneakToThrow";
     private static final String BLOCKS = "throwableBlocks";
     private static final String NO_FUSE = "disableTntFuse";
     private static final String IMPACT = "tntExplodeOnImpact";
+    private static final String LIGHT = "movingLight";
 
     private static volatile @Nullable Config current;
 
@@ -38,9 +39,9 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
         throwableBlocks = List.copyOf(throwableBlocks);
     }
 
-    /** The TNT options at their defaults: no fuse in flight, explodes on impact. */
+    /** The TNT and light options at their defaults: no fuse in flight, explodes on impact, moving light on. */
     public Config(boolean sneakToThrow, List<String> throwableBlocks) {
-        this(sneakToThrow, throwableBlocks, true, true);
+        this(sneakToThrow, throwableBlocks, true, true, true);
     }
 
     /** The loaded config, or null before the server has started. */
@@ -77,6 +78,7 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
         boolean sneak = bool(object, SNEAK, false);
         boolean noFuse = bool(object, NO_FUSE, true);
         boolean impact = bool(object, IMPACT, true);
+        boolean light = bool(object, LIGHT, true);
         List<String> blocks = defaults().throwableBlocks();
         if (object.has(BLOCKS)) {
             JsonElement value = object.get(BLOCKS);
@@ -91,7 +93,7 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
                 blocks.add(primitive.getAsString());
             }
         }
-        return new Config(sneak, blocks, noFuse, impact);
+        return new Config(sneak, blocks, noFuse, impact, light);
     }
 
     /** A true/false key; missing takes {@code fallback}, anything else isn't valid. */
@@ -111,6 +113,7 @@ public record Config(boolean sneakToThrow, List<String> throwableBlocks, boolean
         object.addProperty(SNEAK, sneakToThrow);
         object.addProperty(NO_FUSE, disableTntFuse);
         object.addProperty(IMPACT, tntExplodeOnImpact);
+        object.addProperty(LIGHT, movingLight);
         JsonArray blocks = new JsonArray();
         throwableBlocks.forEach(blocks::add);
         object.add(BLOCKS, blocks);
