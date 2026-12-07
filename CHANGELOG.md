@@ -1,17 +1,16 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0-alpha.1
 
-First release. A fresh build: none of the old, never-released Throwable Blocks code is used.
+First alpha. A fresh build: none of the old, never-released Throwable Blocks code is used.
 
-- Right-click the air throws one of 34 blocks by default: falling blocks (sand, red sand, gravel, suspicious sand and gravel, the 16 concrete powders, anvils, dragon egg), TNT, pointed dripstone and the sulfur spike (26.2 and later), slime, honey, the end rod and the froglights. Aiming at a block places it as normal.
-- Blocks behave by their own properties, so modded blocks work on their own: any block that gives off light lights up the air and water it flies through at its own level (one moving light per block, no trail, removed on landing); weight comes from hardness for every block, built-in ones included, with no per-block numbers (1.0 for sand, slime, honey, TNT and the end rod to 3.0 for anvils and anything as hard) and sets launch speed, damage (none up to gravel, up to an anvil's 2 per block, max 40), wall taps, hops and ice grip; a thrown block turns to its flight (logs along it, pistons and observers facing it, furnaces and anvils toward its side, spikes up or down, end rods along it) and lands that way; spikes have no special rules, so vanilla decides whether one can stay where it lands.
-- Thrown TNT explodes on impact, with no fuse running in flight; if it never touches anything it drops as a TNT item after 15 s. Anvils (2 per block) and pointed dripstone (about 0.41 per block, by its hardness) do vanilla falling-block damage, and landing anvils wear down like vanilla.
-- Blocks with a direction or axis (logs, pillars, chains, pistons, end rods, spikes, anvils, furnaces...) point the way they are going, diagonals included, tilting smoothly toward the ground as they fall, and land turned to the nearest side or axis of their last direction. They (and blocks whose model is offset per block column, like flowers) are drawn with a vanilla block display instead of the falling block, so they glide without jittering. Still no client mod needed.
-- Only slime bounces (off everything when thrown, and things thrown at it bounce too); anvils never do. Other blocks tap off a wall (at most a quarter block back, down to a pixel for anvils) and drop straight down it, and stop dead on the floor. Only ice lets blocks slide (anvils about half a block at most). Honey sticks: thrown honey stops dead and is placed on the first wall, ceiling or floor it hits, and anything thrown at honey sticks to it on any face, even unsupported (honey wins over slime); gravity blocks stuck with nothing under them then fall like vanilla.
-- A block is placed as soon as it is on the ground somewhere that holds it (on ice once it has stopped); otherwise it picks the nearest spot that does once and slides there along the ground (slowing down so it doesn't overshoot), hopping only up a step or when stuck against a wall, so it doesn't bounce from corner to corner.
-- Thrown blocks that can't land give up after 15 s and drop as an item.
-- Slime bounces and ice slides have a tiny random variation (about 1/16 block), and a stuck block picks at random between equally near spots, so piles spread out instead of locking up.
-- Small config, `config/throwable-blocks.json`, read at server start: `sneakToThrow` (off by default; on means only sneak + right-click throws), `disableTntFuse` and `tntExplodeOnImpact` (both on by default; fuse on + impact off is vanilla primed TNT, both off throws TNT as a plain block that lands as a TNT block; TNT not thrown by the mod is untouched), and `throwableBlocks`, the list of throwable blocks. Remove entries to turn them off; any other block, modded ones too, can be added and flies by its own hardness, light and orientation. Unknown ids are skipped with a warning (built-in ids missing on a version, the sulfur spike on 26.1, quietly); a missing key takes its default; a broken file (or a key of the wrong type) is left alone and the defaults are used.
-- No commands. Vanilla clients need nothing installed.
-- One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3.
+- Right-click the air to throw one of 34 default blocks; aiming at a block places it as normal.
+- Server-side only, one jar for Fabric and NeoForge, Minecraft 26.1 to 26.3.
+- Weight, damage, light and turning come from each block's own properties, so modded blocks work when added.
+- Directional blocks point the way they fly and land that way; they and column-offset blocks fly as smooth block displays.
+- Glowing blocks light the air they fly through (`movingLight`, on by default); the lights are never saved to disk.
+- Thrown TNT explodes on impact; slime bounces, honey sticks, ice slides; other blocks settle into the nearest spot that holds them.
+- Doors, beds and tall plants land as both halves, or drop as an item if they don't fit.
+- A held block's state (lit candles, a lit lamp) is kept.
+- Thrown blocks only land where the thrower may build (spawn protection, world border, claims using vanilla's check); otherwise they drop as an item.
+- Config: `sneakToThrow`, `disableTntFuse`, `tntExplodeOnImpact`, `movingLight`, `throwableBlocks`. Unknown keys and ids, and blocks that may not work thrown, are logged.
