@@ -5,11 +5,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -139,7 +136,8 @@ public final class Settle {
         boolean thrownIsHoney = Throwables.sticky(block.getBlockState().getBlock());
         // Only a real collision this tick counts as hitting honey, never just flying past it.
         boolean touchedHoney = collided && touching(level, block, state -> Throwables.sticky(state.getBlock()));
-        if (sticks(thrownIsHoney, touchedHoney, collided) && stick(level, block)) {
+        if (sticks(thrownIsHoney, touchedHoney, collided)
+                && Landing.place(level, block, stateOf(block), block.blockPosition()) != Landing.Placed.NO_ROOM) {
             return;
         }
         // Not sticky, or the cell can't take it: the normal rules.
@@ -458,7 +456,7 @@ public final class Settle {
     /** The same checks vanilla makes before placing a landed falling block. */
     static boolean canPlace(ServerLevel level, BlockState state, BlockPos pos) {
         boolean wouldKeepFalling = FallingBlock.isFree(level.getBlockState(pos.below()));
-        return placeable(canReplace(level, pos), wouldKeepFalling, state.canSurvive(level, pos));
+        return placeable(Landing.canReplace(level, pos), wouldKeepFalling, state.canSurvive(level, pos));
     }
 
     /** A landing spot: free to take, something under it, and the block survives there. */
@@ -472,13 +470,6 @@ public final class Settle {
      */
     static boolean stickyPlaceable(boolean replaceable, boolean survives) {
         return replaceable && survives;
-    }
-
-    /** Whether a landing block may take this cell (vanilla's replaceable check, never a moving piston). */
-    private static boolean canReplace(ServerLevel level, BlockPos pos) {
-        BlockState current = level.getBlockState(pos);
-        return !current.is(Blocks.MOVING_PISTON) && current.canBeReplaced(
-                new DirectionalPlaceContext(level, pos, Direction.DOWN, ItemStack.EMPTY, Direction.UP));
     }
 
     /**
@@ -533,29 +524,6 @@ public final class Settle {
     private static Direction side(Direction.Axis axis, double speed) {
         return Direction.fromAxisAndDirection(axis,
                 speed > 0 ? Direction.AxisDirection.POSITIVE : Direction.AxisDirection.NEGATIVE);
-    }
-
-    /**
-     * Stops it dead and places it in the cell it is in, the way vanilla does when a falling block
-     * lands, even with nothing under it ({@link #stickyPlaceable}). Honey stays put; a gravity block
-     * (sand stuck to a honey wall) then falls as a vanilla falling block. False if the cell can't
-     * take it, so the normal rules carry on.
-     */
-    private static boolean stick(ServerLevel level, FallingBlockEntity block) {
-        BlockPos pos = block.blockPosition();
-        // Take its own light out of the cell first; if it carries on, the end-of-tick follow puts it back.
-        ThrowLight.release(stateOf(block));
-        BlockState current = level.getBlockState(pos);
-        BlockState state = block.getBlockState();
-        if (!stickyPlaceable(canReplace(level, pos), state.canSurvive(level, pos))
-                || !level.setBlockAndUpdate(pos, state)) {
-            return false;
-        }
-        block.discard();
-        if (state.getBlock() instanceof Fallable fallable) {
-            fallable.onLand(level, pos, state, current, block);
-        }
-        return true;
     }
 
     /**

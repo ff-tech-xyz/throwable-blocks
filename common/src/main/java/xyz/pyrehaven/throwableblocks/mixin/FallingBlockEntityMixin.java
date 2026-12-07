@@ -2,9 +2,11 @@ package xyz.pyrehaven.throwableblocks.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -15,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.pyrehaven.throwableblocks.Flight;
+import xyz.pyrehaven.throwableblocks.Landing;
 import xyz.pyrehaven.throwableblocks.Settle;
 import xyz.pyrehaven.throwableblocks.ThrowDisplay;
 import xyz.pyrehaven.throwableblocks.ThrowLight;
@@ -75,6 +78,19 @@ abstract class FallingBlockEntityMixin {
         if (throwableBlocks$state() != null) {
             Settle.afterMove(self, motion);
         }
+    }
+
+    /**
+     * Vanilla's one placement check for a landed falling block (the same call on every supported
+     * version; the placing call itself differs). A thrown block also needs its thrower's permission
+     * there; without it vanilla's own "can't land" branch removes it and drops its item.
+     */
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/state/BlockState;canSurvive(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z"))
+    private boolean throwableBlocks$mayPlace(BlockState state, LevelReader level, BlockPos pos, Operation<Boolean> canSurvive) {
+        boolean survives = canSurvive.call(state, level, pos);
+        ThrownState thrown = throwableBlocks$state();
+        return survives && (thrown == null || Landing.vanillaMayPlace((FallingBlockEntity) (Object) this, thrown, pos));
     }
 
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
