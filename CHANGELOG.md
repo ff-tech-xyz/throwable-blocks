@@ -5,7 +5,7 @@
 First alpha. A fresh build: none of the old, never-released Throwable Blocks code is used.
 
 - Right-click the air to throw one of 34 default blocks; aiming at a block places it as normal.
-- Server-side only, one jar for Fabric and NeoForge, Minecraft 26.1 to 26.3.
+- Server-side only, one jar for Fabric and NeoForge, Minecraft 26.1 to 26.4.
 - Weight, damage, light and turning come from each block's own properties, so modded blocks work when added.
 - Directional blocks point the way they fly and land that way; they and column-offset blocks fly as smooth block displays.
 - Glowing blocks light the air they fly through (`movingLight`, on by default); the lights are never saved to disk.

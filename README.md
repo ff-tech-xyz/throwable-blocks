@@ -81,7 +81,7 @@ Every block's weight comes from its own hardness (the time it takes to break): o
 - Any block can be added, but some don't work well thrown, and the log says so once for each at start-up: crops and plants that need special ground (wheat and other crops, stems, nether wart, cocoa, sugar cane, the pitcher crop), water plants (seagrass, tall seagrass, kelp), and two-block blocks other than the ones above. They stay throwable; they just usually drop as an item where they can't stay.
 - A missing key takes its default; an unknown key is ignored with a warning in the log. Unknown block ids are skipped with a warning (built-in ones a version doesn't have, like the sulfur spike on 26.1, are skipped quietly). If the file isn't valid JSON, or a key has the wrong type (e.g. `"yes"` instead of `true`), the defaults are used and the file is left as it is so you can fix it.
 
-One jar for **Fabric and NeoForge**, **Minecraft 26.1 to 26.3**, Java 25. On Fabric it needs Fabric API.
+One jar for **Fabric and NeoForge**, **Minecraft 26.1 to 26.4**, Java 25. On Fabric it needs Fabric API.
 
 ## Building
 

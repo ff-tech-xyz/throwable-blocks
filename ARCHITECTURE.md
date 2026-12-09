@@ -3,7 +3,7 @@
 A short map of the code. What the mod does for players is in README.md; the details of each rule
 live in the javadoc of the class that owns it.
 
-One jar for Fabric and NeoForge, Minecraft 26.1 to 26.3, server-side only. `common/` holds all
+One jar for Fabric and NeoForge, Minecraft 26.1 to 26.4, server-side only. `common/` holds all
 gameplay and only uses vanilla Minecraft, compiled once against 26.3. `fabric/` and `neoforge/`
 only wire each loader's events to `common/`. The root build merges both loader jars into one, and
 `tools/LinkCheck.java` proves that jar only uses game code present in every supported version.
