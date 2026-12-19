@@ -9,4 +9,3 @@ logs/
 .DS_Store
 Thumbs.db
 runs/
-*.jar.log
