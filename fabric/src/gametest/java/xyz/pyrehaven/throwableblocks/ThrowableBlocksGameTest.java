@@ -92,6 +92,21 @@ public final class ThrowableBlocksGameTest {
         });
     }
 
+    /** A pointable block flies as a block display, which is discarded at a tick end once the block has landed. */
+    @GameTest(maxTicks = 100)
+    public void theDisplayIsGoneAfterLanding(GameTestHelper helper) {
+        ServerPlayer player = builder(helper);
+        drop(helper, Blocks.END_ROD.defaultBlockState(), player.getUUID());
+        boolean[] sawDisplay = {false};
+        helper.onEachTick(() -> sawDisplay[0] |= !helper.getEntities(EntityTypes.BLOCK_DISPLAY).isEmpty());
+        helper.succeedWhen(() -> {
+            assertBlock(helper, Blocks.END_ROD, LANDING);
+            check(helper, sawDisplay[0], "no display while it flew");
+            check(helper, helper.getEntities(EntityTypes.BLOCK_DISPLAY).isEmpty(), "display still there");
+            check(helper, ThrowDisplay.PENDING.isEmpty(), "displays still queued");
+        });
+    }
+
     @GameTest(maxTicks = 100)
     public void aDoorLandsAsBothHalves(GameTestHelper helper) {
         ServerPlayer player = builder(helper);
