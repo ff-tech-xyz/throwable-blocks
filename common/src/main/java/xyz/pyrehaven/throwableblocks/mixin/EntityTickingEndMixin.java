@@ -15,6 +15,8 @@ import xyz.pyrehaven.throwableblocks.ThrownState;
  * which comes before the chunk is unloaded and saved. Its light is removed right then, while the
  * chunk is still loaded and the light engine can still clear the glow; if the block starts ticking
  * again, the next tick puts the light back. A thrown block's display goes too, and comes back the same way.
+ * The display is only let go of here and discarded at the end of the server tick: discarding an
+ * entity inside this callback deadlocks with mods that lock entities while removing them.
  */
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
 abstract class EntityTickingEndMixin {

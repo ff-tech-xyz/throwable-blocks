@@ -9,7 +9,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.pyrehaven.throwableblocks.DisplayEntity;
 import xyz.pyrehaven.throwableblocks.ThrowDisplay;
 
-/** A ThrowDisplay block display checks every tick that its falling block still exists; if not, it removes itself. */
+/**
+ * A ThrowDisplay block display checks every tick that its falling block still exists; if not, it is
+ * queued to be discarded at the end of the server tick (never discarded inside its own tick).
+ */
 @Mixin(Display.class)
 abstract class DisplayMixin {
     @Inject(method = "tick", at = @At("HEAD"))

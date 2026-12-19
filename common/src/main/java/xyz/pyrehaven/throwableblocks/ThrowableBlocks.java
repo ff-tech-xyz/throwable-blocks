@@ -36,6 +36,9 @@ public final class ThrowableBlocks {
 
         /** Once the server is up: every mod's blocks are registered by then. */
         void registerServerStarted(Runnable onStarted);
+
+        /** At the end of every server tick, on the server thread, after every level has ticked. */
+        void registerServerTickEnd(Runnable onTickEnd);
     }
 
     /** Hooks everything up; the config in {@code configDir} is read when the server has started. */
@@ -48,6 +51,8 @@ public final class ThrowableBlocks {
             ThrowLight.releaseChunk(level, chunk);
             ThrowDisplay.releaseChunk(level, chunk);
         });
+        // Displays let go of during the tick (often inside entity callbacks) are discarded here, at a safe point.
+        registrar.registerServerTickEnd(ThrowDisplay::drain);
         registrar.registerServerStopping(() -> {
             ThrowLight.releaseAll();
             ThrowDisplay.releaseAll();

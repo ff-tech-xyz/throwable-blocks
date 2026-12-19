@@ -11,6 +11,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import xyz.pyrehaven.throwableblocks.ThrowableBlocks;
 
 import java.util.function.BiConsumer;
@@ -52,6 +53,11 @@ public final class ThrowableBlocksNeoForge {
         @Override
         public void registerServerStarted(Runnable onStarted) {
             gameBus.addListener(ServerStartedEvent.class, event -> onStarted.run());
+        }
+
+        @Override
+        public void registerServerTickEnd(Runnable onTickEnd) {
+            gameBus.addListener(ServerTickEvent.Post.class, event -> onTickEnd.run());
         }
     }
 }

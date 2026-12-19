@@ -35,7 +35,7 @@ public final class ThrownState {
     private int stuckTicks;
     /** The block_display drawing it instead of the falling block (column-offset and pointable blocks), or null. */
     @Nullable
-    private ThrowDisplay.Shown display;
+    private volatile ThrowDisplay.Shown display;
     /** For a pointable block: the way its displayed (base) pose points, and the rotation last sent to the display. */
     @Nullable
     private org.joml.Vector3fc pointing;
@@ -83,7 +83,19 @@ public final class ThrownState {
     }
 
     void setDisplay(@Nullable ThrowDisplay.Shown display) {
-        this.display = display;
+        synchronized (this) {
+            this.display = display;
+        }
+    }
+
+    /** Forgets the display and returns it, in one step, so two threads letting go never both get it. */
+    @Nullable
+    ThrowDisplay.Shown takeDisplay() {
+        synchronized (this) {
+            ThrowDisplay.Shown shown = display;
+            display = null;
+            return shown;
+        }
     }
 
     @Nullable

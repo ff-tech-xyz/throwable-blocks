@@ -61,7 +61,7 @@ abstract class FallingBlockEntityMixin extends Entity implements ThrownEntity {
         throwableBlocks$state = state;
     }
 
-    /** Any removal (landing, kill, timeout, unload): its light and display go with it. */
+    /** Any removal (landing, kill, timeout, unload): its light and display go with it (the display at the end of the tick). */
     @Override
     public void onRemoval(Entity.RemovalReason reason) {
         super.onRemoval(reason);

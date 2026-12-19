@@ -3,6 +3,7 @@ package xyz.pyrehaven.throwableblocks.fabric;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.level.ServerLevel;
@@ -39,6 +40,11 @@ public final class ThrowableBlocksFabric implements ModInitializer {
         @Override
         public void registerServerStarted(Runnable onStarted) {
             ServerLifecycleEvents.SERVER_STARTED.register(server -> onStarted.run());
+        }
+
+        @Override
+        public void registerServerTickEnd(Runnable onTickEnd) {
+            ServerTickEvents.END_SERVER_TICK.register(server -> onTickEnd.run());
         }
     }
 }

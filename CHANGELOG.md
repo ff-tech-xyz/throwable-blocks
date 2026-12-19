@@ -13,4 +13,5 @@ First alpha. A fresh build: none of the old, never-released Throwable Blocks cod
 - Doors, beds and tall plants land as both halves, or drop as an item if they don't fit.
 - A held block's state (lit candles, a lit lamp) is kept.
 - Thrown blocks only land where the thrower may build (spawn protection, world border, claims using vanilla's check); otherwise they drop as an item.
+- Fixed a server freeze (watchdog crash) with entity-threading mods such as Async: block displays are now removed at the end of the tick instead of inside entity removal.
 - Config: `sneakToThrow`, `disableTntFuse`, `tntExplodeOnImpact`, `movingLight`, `throwableBlocks`. Unknown keys and ids, and blocks that may not work thrown, are logged.

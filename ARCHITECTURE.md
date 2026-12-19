@@ -38,7 +38,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
   SettleSlide.java      spot search, slide and hop when the landing spot can't hold the block
   Jitter.java           tiny random kick/turn/tie pick so piles spread out (pure maths)
   ThrowLight.java       one moving minecraft:light per glowing block, caps, cleanup (off with movingLight=false)
-  ThrowDisplay.java     block_display for column-offset and pointable blocks, rotation, follow, cleanup
+  ThrowDisplay.java     block_display for column-offset and pointable blocks, rotation, follow, cleanup (queued, discarded at tick end)
   ThrownState.java      in-memory flight state (thrower, flags, TNT mode, settle spot, light, display)
   ThrownEntity.java     interface the falling block / primed TNT mixins add to carry ThrownState
   DisplayEntity.java    interface BlockDisplayMixin adds: the falling block a display draws
@@ -46,7 +46,7 @@ common/src/main/java/xyz/pyrehaven/throwableblocks/
     FallingBlockEntityMixin.java  ThrownState field and the tick hooks above; air spawn packet while a display draws it
     PrimedTntMixin.java           ThrownState field and the Flight hook for thrown TNT
     BlockDisplayMixin.java        display owner field; such displays are never saved
-    DisplayMixin.java             a display whose falling block is gone removes itself
+    DisplayMixin.java             a display whose falling block is gone is queued for discard
     EntityTickingEndMixin.java    releases light and display when a thrown block stops ticking (instanceof-gated)
     ChunkMapMixin.java            takes moving lights out of a chunk before it is saved
     *Invoker.java                 private vanilla setters and the falling-block constructor

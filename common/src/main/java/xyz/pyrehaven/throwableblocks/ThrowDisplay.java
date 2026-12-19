@@ -23,8 +23,12 @@ import xyz.pyrehaven.throwableblocks.mixin.BlockDisplayInvoker;
 import xyz.pyrehaven.throwableblocks.mixin.DisplayInvoker;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Draws some thrown blocks with a vanilla {@code block_display} instead of the falling block
@@ -39,14 +43,25 @@ import java.util.Set;
  * whenever it goes: landing, kill, timeout, stops ticking, chunk unload, server stop. It is never
  * saved, so a restart can't leave one behind. Any other block (sand, glowstone, slime) and TNT are
  * drawn as the falling block itself.
+ *
+ * <p>A display is never discarded where it is let go of: that happens inside vanilla's removal and
+ * ticking-end callbacks and inside the display's own tick, and with mods that tick entities on
+ * several threads and lock each entity while it is removed (e.g. "Async") discarding another
+ * entity there deadlocks two threads. {@link #release} only detaches it from its block and queues
+ * it; {@link #drain} discards the queue on the server thread at the end of every server tick and
+ * when the server stops, so a display goes at most one tick late. Bookkeeping is safe from any thread.
  */
 public final class ThrowDisplay {
     /** Scoreboard tag on every display, so they are easy to find (and clean up by hand) in game. */
     public static final String TAG = "throwableblocks_display";
     /** Ticks the client takes to glide to each new position (the display's teleport_duration). */
     static final int TELEPORT_TICKS = 2;
-    /** Displays that currently follow a thrown block, for the unload/stop sweeps. Server thread only. */
-    static final Set<ThrownState> SHOWN = new LinkedHashSet<>();
+    /** Displays that currently follow a thrown block, for the unload/stop sweeps. Any thread; copy under its lock to iterate. */
+    static final Set<ThrownState> SHOWN = Collections.synchronizedSet(new LinkedHashSet<>());
+    /** Displays let go of and waiting to be discarded by {@link #drain}. Any thread. */
+    static final Set<Shown> PENDING = ConcurrentHashMap.newKeySet();
+    /** Set while {@link #drain} runs, so a discard that calls back in can't drain again. */
+    private static final AtomicBoolean DRAINING = new AtomicBoolean();
 
     private ThrowDisplay() {}
 
@@ -60,7 +75,16 @@ public final class ThrowDisplay {
 
         int chunkZ();
 
+        /** Already removed, or its level is gone: nothing left to discard. */
+        boolean gone();
+
+        /** Discards it. Only {@link #drain} calls this, on the server thread. */
         void remove();
+
+        /** Whether this is the same display as {@code other}. */
+        default boolean sameAs(@Nullable Shown other) {
+            return this == other;
+        }
     }
 
     /** Fastest a block may be turned: less than this many degrees from the last sent rotation is not worth a packet. */
@@ -165,7 +189,7 @@ public final class ThrowDisplay {
             release(state);
             return;
         }
-        if (shown != null && (shown.display().isRemoved() || shown.display().level() != entity.level())) {
+        if (shown != null && (shown.gone() || shown.display().level() != entity.level())) {
             release(state);
             shown = null;
         }
@@ -193,34 +217,73 @@ public final class ThrowDisplay {
     }
 
     /**
-     * Called at the start of a display's tick: one whose falling block is gone, or no longer points
-     * back at it, removes itself.
+     * Called at the start of a display's tick (maybe on a worker thread): one whose falling block is
+     * gone, or no longer points back at it, is queued to be discarded. Never discarded right here,
+     * inside its own tick.
      */
     public static void checkOwner(Entity display, Entity owner) {
-        ThrownState state = owner instanceof ThrownEntity thrown ? thrown.throwableBlocks$thrown() : null;
-        boolean showsThis = state != null && state.display() instanceof EntityShown e && e.display() == display;
-        if (owner.isRemoved() || !showsThis) {
-            display.discard();
+        if (display instanceof Display.BlockDisplay blockDisplay) {
+            ThrownState state = owner instanceof ThrownEntity thrown ? thrown.throwableBlocks$thrown() : null;
+            checkOwner(new EntityShown(blockDisplay), owner.isRemoved(), state);
         }
     }
 
-    /** Removes this block's display, if it has one. Safe to call any number of times. */
+    static void checkOwner(Shown display, boolean ownerRemoved, @Nullable ThrownState state) {
+        boolean showsThis = state != null && display.sameAs(state.display());
+        if (ownerRemoved && showsThis) {
+            // Its block went without letting go of it: let go now, so nothing takes it for the live one.
+            release(state);
+        } else if (ownerRemoved || !showsThis) {
+            PENDING.add(display);
+        }
+    }
+
+    /**
+     * Lets go of this block's display, if it has one: the block forgets it at once and it is queued
+     * to be discarded at the end of the tick ({@link #drain}). Safe from any thread, inside any
+     * callback, any number of times.
+     */
     public static void release(ThrownState state) {
-        Shown shown = state.display();
-        state.setDisplay(null);
+        Shown shown = state.takeDisplay();
         SHOWN.remove(state);
         if (shown != null) {
-            shown.remove();
+            PENDING.add(shown);
         }
     }
 
-    /** A chunk is unloading: remove every display still in it. */
+    /**
+     * Discards every queued display, each once, skipping those already gone. Server thread only, at
+     * a safe point (end of the server tick, server stopping), never from inside an entity callback.
+     */
+    public static void drain() {
+        if (PENDING.isEmpty() || !DRAINING.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            for (Shown shown : PENDING) {
+                if (PENDING.remove(shown) && !shown.gone()) {
+                    shown.remove();
+                }
+            }
+        } finally {
+            DRAINING.set(false);
+        }
+    }
+
+    /** A copy of {@link #SHOWN}, taken under its lock, to loop over. */
+    private static List<ThrownState> shownNow() {
+        synchronized (SHOWN) {
+            return new ArrayList<>(SHOWN);
+        }
+    }
+
+    /** A chunk is unloading: let go of every display still in it (discarded at the end of the tick). */
     public static void releaseChunk(ServerLevel level, ChunkAccess chunk) {
         releaseChunk(level, chunk.getPos());
     }
 
     static void releaseChunk(Object level, ChunkPos chunk) {
-        for (ThrownState state : new ArrayList<>(SHOWN)) {
+        for (ThrownState state : shownNow()) {
             Shown shown = state.display();
             if (shown == null) {
                 SHOWN.remove(state);
@@ -230,12 +293,13 @@ public final class ThrowDisplay {
         }
     }
 
-    /** The server is stopping (before the worlds save): remove every display. */
+    /** The server is stopping (before the worlds save): let go of every display and discard the queue. */
     public static void releaseAll() {
-        for (ThrownState state : new ArrayList<>(SHOWN)) {
+        for (ThrownState state : shownNow()) {
             release(state);
         }
         SHOWN.clear();
+        drain();
     }
 
     /** The real display entity. */
@@ -256,8 +320,29 @@ public final class ThrowDisplay {
         }
 
         @Override
+        public boolean gone() {
+            return display.isRemoved() || !(display.level() instanceof ServerLevel);
+        }
+
+        @Override
         public void remove() {
             display.discard();
+        }
+
+        @Override
+        public boolean sameAs(@Nullable Shown other) {
+            return other instanceof EntityShown e && e.display == display;
+        }
+
+        // Same display, same entry in PENDING (Entity's own equals is not relied on).
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EntityShown e && e.display == display;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(display);
         }
     }
 }
